@@ -1,7 +1,8 @@
 import { localMode, openLocalRoom } from './localRoom'
-import { openRoom, type Room } from './peerRoom'
+import { openRoom } from './relayRoom'
+import type { Room } from './room'
 
-// Everything the game knows about the network. The transport lives in peerRoom.ts; this file is
+// Everything the game knows about the network. The transport lives in relayRoom.ts; this file is
 // the protocol on top of it: who is in the room, and which messages are allowed through.
 //
 // Every message is JSON with `v: 1` and a `type`. Unknown types reach `onMessage` untouched
