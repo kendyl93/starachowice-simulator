@@ -258,20 +258,30 @@ function streets(g: T.Group) {
   for (const { name, p, kind, width } of map.roads) {
     if (!name || name === 'Joachima Lelewela' || width < 5 || kind === 'service') continue
     const avenue = name.includes('Pawła II') || name === 'Żytnia'
+    // Jana Pawła II keeps its avenue treatment all the way to Miodowa.
+    const limit = name === 'Aleja Świętego Jana Pawła II' ? -600 : -775
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1],
         b = p[i],
         len = distance(a, b),
         yaw = angle(a, b)
-      if (a[0] < 550 || a[1] > -775 || b[1] > -775 || len < 1.5) continue
+      if (a[0] < 550 || a[1] > limit || b[1] > limit || len < 1.5) continue
       const lane = group(g, a, yaw, land(a))
+      // Street View: rose verge, then the footpath. The real OSM cycleway (map.roads,
+      // cycle: true) already runs ~5m out here — don't draw a second paved bike lane over it.
+      const janaPawla = name === 'Aleja Świętego Jana Pawła II'
       for (const s of [-1, 1]) {
         box(lane, 0xbbb3a2, s * (width / 2 + 0.08), 0.073, -len / 2, 0.23, 0.14, len + 0.08)
-        box(lane, 0xa69f92, s * (width / 2 + 1.1), 0.054, -len / 2, 1.92, 0.098, len + 0.08)
+        if (janaPawla) {
+          box(lane, 0x6f8f52, s * (width / 2 + 1.5), 0.04, -len / 2, 1.6, 0.07, len + 0.08)
+          for (let z = 1; z < len - 1; z += 1.9)
+            box(lane, 0xc85a73, s * (width / 2 + 1.1 + (Math.round(z) % 2) * 0.6), 0.075, -z, 0.3, 0.1, 0.32)
+          box(lane, 0xa69f92, s * (width / 2 + 7.26), 0.054, -len / 2, 1.92, 0.098, len + 0.08)
+        } else box(lane, 0xa69f92, s * (width / 2 + 1.1), 0.054, -len / 2, 1.92, 0.098, len + 0.08)
       }
       if (avenue) for (let z = 2; z < len - 1.5; z += 6) box(lane, 0xeee5c9, 0, 0.053, -z, 0.121, 0.008, 3)
       for (let t = 5; t < len; t += 27) {
-        const q = offset(a, yaw, -width / 2 - 1.87, t)
+        const q = offset(a, yaw, -width / 2 - (janaPawla ? 8.3 : 1.87), t)
         if (solid(q) || lamps.some((l) => distance(l, q) < 17)) continue
         lamps.push(q)
         const pole = group(g, q, yaw, land(q))
@@ -342,7 +352,7 @@ export function streetFurniture(g: T.Group) {
     sign(s, stop.name, '#e7e3d2', '#191818', 2.6, 0.36, 2.06, 0.04)
   }
   for (const { p, name } of map.shops) {
-    if (p[0] < 900 || p[1] > -965) continue
+    if (p[0] < 900 || p[1] > -600) continue
     const edge = map.structures
       .filter((b) => b.kind === 'retail' && distance(p, b.p[0]) < 100)
       .flatMap((b) => walls(b.p))
