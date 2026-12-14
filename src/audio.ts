@@ -238,6 +238,7 @@ export function gameAudio(button: HTMLElement) {
     cars,
     radio,
     tune: tuner.next,
+    radioOn: tuner.playing,
     station: tuner.label,
     thud,
     speak,

@@ -81,6 +81,8 @@ export function carRadio(context: () => AudioContext | undefined) {
       on = false
       stop()
     },
+    // A station is on air: residents leave a driver with the radio on alone.
+    playing: () => on && tuned < stations.length && !failed,
     label: () => (tuned >= stations.length ? 'Radio wył.' : failed ? 'Brak sygnału' : stations[tuned][0]),
   }
 }

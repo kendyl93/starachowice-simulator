@@ -575,7 +575,7 @@ function init() {
       audio.drive(0)
       audio.radio(true)
       audio.ring(distance(position, belfry))
-      remarks(elapsed, position, floor, false, (who) => life.busy(who))
+      if (!audio.radioOn()) remarks(elapsed, position, floor, false, (who) => life.busy(who))
       return
     }
     const dir = riding ? yaw : yaw - Math.atan2(x, z)
