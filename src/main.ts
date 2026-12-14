@@ -25,6 +25,7 @@ import {
   type Point,
 } from './geo'
 import { destinations, radar } from './radar'
+import { traffic } from './traffic'
 import { world } from './world'
 
 const el = (id: string) => document.getElementById(id)!
@@ -57,6 +58,7 @@ function init() {
   sun.shadow.bias = -0.00018
   scene.add(sun, sun.target)
   const updateWorld = world(scene)
+  const updateTraffic = traffic(scene)
   const drawMap = radar()
   const player = character(scene),
     ride = scooter(scene)
@@ -499,6 +501,7 @@ function init() {
     player.root.visible = length > 1.2
     if (riding) ride.visible = player.root.visible
     updateWorld(elapsed, camera)
+    updateTraffic(elapsed, position, [ride.position.x, ride.position.z])
     npcs.forEach(({ root, animate }, i) => {
       const p = people[i].pos
       root.visible = i !== 0 || !racing()

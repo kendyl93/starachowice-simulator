@@ -5,6 +5,7 @@ import { atmosphere, ground, woods, grain } from './environment'
 import { waterfront, yacht } from './waterfront'
 import { food, isFoodBuilding } from './food'
 import { estateBuilding, streetFurniture } from './poludnie'
+import { sedan } from './traffic'
 
 // Subdivide long ways before draping them over the north bank.
 function roads(g: T.Group) {
@@ -153,16 +154,7 @@ function parkedCars(g: T.Group) {
   ] as Point[]) {
     for (const i of [0, 1, 3, 4]) {
       const p = offset(origin, -0.33, i * 3, 0)
-      const car = group(g, p, -0.33, land(p))
-      const c = pick([0x497aa0, 0x9f312b, cream, 0x2d4558, 0x53615b])
-      box(car, c, 0, 0.63, 0, 1.79, 0.71, 4.16)
-      box(car, 0x344653, 0, 1.183, 0.12, 1.56, 0.58, 2.48)
-      box(car, c, 0, 1.51, 0.12, 1.62, 0.11, 2.54)
-      for (const s of [-1, 1]) {
-        box(car, cream, s * 0.58, 0.739, -2.087, 0.47, 0.2, 0.04)
-        box(car, 0xed472f, s * 0.58, 0.739, 2.087, 0.47, 0.2, 0.04)
-        for (const z of [-1.36, 1.36]) rod(car, dark, s * 0.857, 0.35, z, 0.35, 0.18).rotation.z = Math.PI / 2
-      }
+      sedan(group(g, p, -0.33, land(p)), pick([0x497aa0, 0x9f312b, cream, 0x2d4558, 0x53615b]))
       block(p, 1.83, 4.16, -0.33)
     }
   }
