@@ -312,6 +312,8 @@ export function remotes(scene: T.Scene) {
           mode: r.mode,
           yaw: r.yaw,
           pos: [r.x, r.z] as Point,
+          floor: r.avatar.root.position.y,
+          speed: r.speed,
         })),
     update(elapsed: number, dt: number, camera: T.PerspectiveCamera, now: number) {
       // 1 css px in sprite units, so tags stay one size on screen.

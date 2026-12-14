@@ -31,6 +31,7 @@ import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
+import { town } from './town'
 import { traffic, type Pose } from './traffic'
 import { world } from './world'
 
@@ -70,6 +71,7 @@ function init() {
   const car = cars(scene, audio)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
+  const shared = town(online, life, updateTraffic, chatter)
   const drawMap = radar()
   const player = character(scene),
     ride = scooter(scene)
@@ -297,6 +299,8 @@ function init() {
       if (i === 0) dialog(district(position), npc.name, text)
       else dialog(district(position), npc.name, text, 'Pogadaj dalej', talk, 'Na razie!')
       audio.speak(text, i)
+      // Other players see the line over the resident. Krysia stays out: she races each one apart.
+      if (i) shared.said(npc, text)
     }
   }
   function race() {
@@ -356,7 +360,7 @@ function init() {
   function kick(c: Pose) {
     const at: Point = [ride.position.x, ride.position.z],
       fast = Math.abs(c.speed) > KNOCK
-    let flew = life.knock(c)
+    let flew = shared.knock(c)
     if (!riding && gap(c, at) < 0.55) {
       if (fast && !thrown) flew++
       thrown = fling(c, at, fast ? 0.55 : 0)
@@ -641,8 +645,7 @@ function init() {
     player.root.visible = length > 1.2 && !car.driving()
     if (riding) ride.visible = player.root.visible
     updateWorld(elapsed, camera)
-    life.update(elapsed, position, floor)
-    updateTraffic(elapsed, position, [ride.position.x, ride.position.z], life.road, car.bodies())
+    moveTown(frameDt)
     audio.cars(updateTraffic.nearby(position), [camera.position.x, camera.position.z], yaw)
     npcs.forEach(({ root, animate }, i) => {
       const { p, yaw, step, stride } = life.pose(i)
@@ -672,6 +675,21 @@ function init() {
     }
     online.update(elapsed, frameDt, camera)
     renderer.render(scene, camera)
+  }
+  // Pedestrians and traffic, on their own clock: in multiplayer the world keeper keeps them going
+  // for everyone even while its own game is paused.
+  let townClock = 0
+  function moveTown(dt: number) {
+    townClock += dt
+    const s = shared.update(dt, {
+      pos: position,
+      floor,
+      mode: car.driving() ? 'car' : riding ? 'scooter' : 'walk',
+      scooter: [ride.position.x, ride.position.z],
+      cars: car.bodies(),
+    })
+    life.update(townClock, s.bodies, s.keep)
+    updateTraffic(townClock, s.centres, s.obstacles, life.road, s.cars, s.keep)
   }
   function label(m: HTMLElement, p: Point, h: number, show: boolean) {
     const v = new T.Vector3(p[0], h, p[1]).project(camera)
@@ -733,7 +751,10 @@ function init() {
   function frame(now: number) {
     const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.075)
     last = now
-    if (!overlay.hidden || !atlas.hidden) return
+    if (!overlay.hidden || !atlas.hidden) {
+      if (online.active() && !starting) moveTown(dt)
+      return
+    }
     frameDt = dt
     move(dt)
     renderScene()

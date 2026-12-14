@@ -7,7 +7,10 @@ export type Resident = (typeof people)[number]
 // Anyone with a bubble: a named resident (voiced by index) or a pedestrian with its own voice.
 export type Speaker = { pos: Point; floor: number; voice?: number }
 const edge = 'min(130px, 30vw)'
-type Line = { bubble: HTMLElement; until: number; voiced: boolean; done: () => void }
+type Line = { bubble: HTMLElement; until: number; voiced: boolean; far: boolean; done: () => void }
+// Further than this from the player, a line is neither shown nor voiced. In multiplayer the world
+// keeper runs conversations near every player, most of them out of its own earshot.
+const HEAR = 40
 
 // Speech bubbles above residents, voiced through the game's single speech
 // channel (recorded clip when the exact line has one, else the local Polish
@@ -18,8 +21,10 @@ export function speech(
   layer: HTMLElement,
 ) {
   const lines = new Map<Speaker, Line>()
+  const listeners: ((who: Speaker, text: string) => void)[] = []
   const v = new T.Vector3()
   let now = 0,
+    here: Point | undefined,
     voicing: Speaker | undefined
   function end(who: Speaker) {
     const line = lines.get(who)
@@ -35,8 +40,11 @@ export function speech(
     v.set(who.pos[0], who.floor + 1.6, who.pos[1]).applyMatrix4(view.matrixWorldInverse)
     return (0.85 * v.x) / Math.max(1.5, Math.hypot(v.x, v.z))
   }
-  function say(who: Speaker, text: string, volume = 0.9) {
+  // `heard` marks a line another player's window started, so it is not passed on again.
+  function say(who: Speaker, text: string, volume = 0.9, heard = false) {
     end(who)
+    if (!heard) listeners.forEach((cb) => cb(who, text))
+    const far = !!here && distance(here, who.pos) > HEAR
     const side = sideOf(who)
     const bubble = document.createElement('p')
     bubble.className = 'bubble'
@@ -45,14 +53,17 @@ export function speech(
     layer.append(bubble)
     return new Promise<void>((done) => {
       // Text stays up long enough to read; a slower voice keeps it up longer.
-      const line: Line = { bubble, until: now + Math.min(9, 1.8 + text.length * 0.055), voiced: true, done }
+      const until = now + Math.min(9, 1.8 + text.length * 0.055)
+      const line: Line = { bubble, until, voiced: !far, far, done }
       lines.set(who, line)
+      if (far) return
       const voice = who.voice ?? Math.max(0, people.indexOf(who as Resident))
       voicing = who
       void audio.speak(text, voice, volume, () => (line.voiced = false), side)
     })
   }
-  const speaking = (who?: Speaker) => (who ? lines.has(who) : lines.size > 0)
+  // Without `who`: is anyone within earshot talking?
+  const speaking = (who?: Speaker) => (who ? lines.has(who) : [...lines.values()].some((l) => !l.far))
   // Drop every bubble and cut the voice, e.g. before a dialog opens.
   function hush() {
     if ([...lines.values()].some((l) => l.voiced)) audio.stopSpeech()
@@ -62,6 +73,7 @@ export function speech(
   function update(t: number, camera: T.Camera, from: Point) {
     now = t
     view = camera
+    here = from
     if (voicing && lines.get(voicing)?.voiced) audio.place(sideOf(voicing))
     for (const [who, line] of lines) {
       if (t > line.until && (!line.voiced || t > line.until + 12)) {
@@ -69,20 +81,27 @@ export function speech(
         continue
       }
       v.set(who.pos[0], who.floor + 1.97, who.pos[1]).project(camera)
-      line.bubble.hidden = v.z > 1 || v.z < 0 || Math.abs(v.x) > 1.1 || distance(from, who.pos) > 40
+      line.bubble.hidden = v.z > 1 || v.z < 0 || Math.abs(v.x) > 1.1 || distance(from, who.pos) > HEAR
       if (line.bubble.hidden) continue
       // Keep the whole bubble on screen when its resident is near the edge.
       line.bubble.style.left = `clamp(${edge}, ${(1 + v.x) * 50}%, calc(100% - ${edge}))`
       line.bubble.style.top = (1 - v.y) * 50 + '%'
     }
   }
-  return { say, speaking, hush, update }
+  return {
+    say,
+    speaking,
+    hush,
+    update,
+    // Every line said in this window, for the other players to hear too.
+    onSay: (cb: (who: Speaker, text: string) => void) => void listeners.push(cb),
+  }
 }
 
 // Passing remarks: a resident within a few metres greets the player once per
 // approach, at most every 20–40 s, and never over another line or a dialog.
 // Pedestrians join in half as often, with a shared 15–30 s gap between them.
-const chat = [
+export const chat = [
   'Dzień dobry! Ładny dzień dziś mamy, co?',
   'Dzień dobry, dzień dobry. Na spacerek?',
   'O, sąsiad! Jak zdrowie?',
@@ -110,7 +129,7 @@ const chat = [
   'Zięć w Gerdzie pracuje, przy drzwiach. Roboty mają pełne ręce.',
   'Mój ojciec trzydzieści lat w Starze przepracował. Dobre to były ciężarówki.',
 ]
-const scooterChat = [
+export const scooterChat = [
   'Tylko ostrożnie na tej hulajnodze!',
   'Ale pan śmiga! Kask by się przydał.',
   'Wolniej, wolniej, tu dzieci chodzą!',

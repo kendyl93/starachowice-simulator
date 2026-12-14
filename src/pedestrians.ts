@@ -23,7 +23,7 @@ import { otherVoice } from './voices'
 import type { Pose, traffic } from './traffic'
 
 // Everyday small talk between residents, 2–4 lines, speakers alternating.
-const exchanges = [
+export const exchanges = [
   [
     'Dzień dobry! Ale dziś słońce przygrzewa.',
     'Dzień dobry. Oby tak do niedzieli, bo pranie wisi na balkonie.',
@@ -145,7 +145,9 @@ const exchanges = [
   ],
 ]
 
+// MAX walkers around each player, CROWD in all however many players there are.
 const MAX = 16,
+  CROWD = 40,
   RADIUS = 60,
   EARSHOT = 25
 const paths = new Set(['footway', 'path', 'pedestrian', 'track', 'cycleway'])
@@ -168,7 +170,7 @@ const greys = [0x8c8278, 0xb2a798, 0xc8c2ba, 0x6b6058]
 const skins = [0xe3b89c, 0xd9a888, 0xd2a07f, 0xc99070, 0xe8c2a8, 0xb98060]
 const shoes = [0x191b1a, 0x191b1a, 0x4a3426, 0x6b5a46, 0xe8e4da]
 // Said once back on their feet after the player's car knocked them over.
-const annoyed = ['Ej!', 'Uważaj, panie!', 'Gdzie pan patrzy?!', 'No żesz…', 'Prawo jazdy z chipsów?']
+export const annoyed = ['Ej!', 'Uważaj, panie!', 'Gdzie pan patrzy?!', 'No żesz…', 'Prawo jazdy z chipsów?']
 // Flight, then a moment lying on the back, then up again. `tilt` tips the body over.
 type Knock = { f: Fling; from: Point; lie: number; tilt: number }
 const any = <V>(list: V[]) => list[Math.floor(Math.random() * list.length)]
@@ -249,9 +251,13 @@ const onRoad = (p: Point) =>
   false
 
 // One character per pedestrian, each articulated part merged into a single
-// vertex-coloured mesh: about ten draws a person instead of forty.
+// vertex-coloured mesh: about ten draws a person instead of forty. The look comes from `k` alone,
+// so walker `k` looks the same in every player's window.
 const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 })
 function dress(scene: T.Scene, k: number) {
+  let seed = Math.imul(k + 1, 2654435761) >>> 0 || 1
+  const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
+  const any = <V>(list: V[]) => list[Math.floor(rand() * list.length)]
   // Every fourth walker is a pensioner: Krysia's voice with shopping, or Heniek's.
   const old = k % 4 === 0,
     id = old ? (k % 8 === 0 ? 0 : 4) : 1 + (k % 7)
@@ -273,10 +279,10 @@ function dress(scene: T.Scene, k: number) {
     jacket: any(jackets),
     pants: any(pants),
     shoes: any(shoes),
-    skirt: female && Math.random() < (old ? 0.7 : 0.35),
-    glasses: Math.random() < (old ? 0.5 : 0.12),
-    build: Math.random() * 1.5 - 0.7 + (old ? 0.35 : 0),
-    height: (female ? 0.92 : 0.97) + Math.random() * 0.08 - (old ? 0.03 : 0),
+    skirt: female && rand() < (old ? 0.7 : 0.35),
+    glasses: rand() < (old ? 0.5 : 0.12),
+    build: rand() * 1.5 - 0.7 + (old ? 0.35 : 0),
+    height: (female ? 0.92 : 0.97) + rand() * 0.08 - (old ? 0.03 : 0),
     bags: old && female ? [any(jackets), any(jackets)] : undefined,
   })
   const owners: T.Object3D[] = []
@@ -301,12 +307,13 @@ function dress(scene: T.Scene, k: number) {
     merged.castShadow = merged.receiveShadow = true
     g.add(merged)
   }
-  return { ...model, old, voice: id }
+  return { ...model, old, voice: id, k }
 }
 type Model = ReturnType<typeof dress>
 
 type Slot = { p: Point; front: Point; yaw: number; taken?: Walker }
 type Walker = Speaker & {
+  id: number
   voice: number
   model: Model
   yaw: number
@@ -334,12 +341,41 @@ type Walker = Speaker & {
   road: boolean
   inside: boolean
   knock?: Knock
+  // Height and tip of a knocked body: from `knock` in the keeper's window, from snapshots elsewhere.
+  lift: number
+  tilt: number
 }
+// Anyone the town is kept around: the player in this window first, then the other players.
+export type Body = { pos: Point; floor: number }
+// What the world keeper sends 10 times a second, rounded. Lift and tilt are left out when both are 0.
+export type WalkerRow = [
+  id: number,
+  x: number,
+  z: number,
+  yaw: number,
+  stride: number,
+  sit: number,
+  lift?: number,
+  tilt?: number,
+]
+export type HomeRow = [
+  i: number,
+  x: number,
+  z: number,
+  yaw: number,
+  stride: number,
+  lift?: number,
+  tilt?: number,
+]
+const round = (n: number, places = 2) => Math.round(n * 10 ** places) / 10 ** places
+const knocked = (lift: number, tilt: number): [] | [number, number] =>
+  lift || tilt ? [round(lift), round(tilt)] : []
 
-// Generic residents walking the OSM footways and sidewalks near the player.
+// Generic residents walking the OSM footways and sidewalks near the players.
 // They cross streets only at nodes shared with another way, wait at the kerb
-// for moving cars, sit on estate benches, and stop to chat when the player is
+// for moving cars, sit on estate benches, and stop to chat when a player is
 // close enough to hear. The eight named residents keep their spots.
+// In multiplayer one window, the world keeper, runs all of this; the others `follow` its snapshots.
 export function pedestrians(
   scene: T.Scene,
   chatter: ReturnType<typeof speech>,
@@ -363,6 +399,8 @@ export function pedestrians(
     still: !clear(r.pos),
     knock: undefined as Knock | undefined,
     back: [] as Point[],
+    lift: 0,
+    tilt: 0,
   }))
   const partners = new Map<Speaker, Speaker>()
   const road: Point[] = []
@@ -376,30 +414,46 @@ export function pedestrians(
     quiet = 0,
     player: Point = [0, 0],
     level = 0,
+    bodies: Body[] = [],
+    kept = true,
     seen: Point = [0, 0],
     recent: number[] = []
   movers.push(
-    (p, thrown) => !thrown && walkers.some((w) => !w.inside && !w.knock && distance(w.pos, p) < 0.5),
+    (p, thrown) =>
+      !thrown && walkers.some((w) => !w.inside && !w.knock && !w.tilt && distance(w.pos, p) < 0.5),
   )
+  // The nearest player to p, and how far.
+  function closest(p: Point) {
+    let best = bodies[0] ?? { pos: player, floor: level },
+      d = distance(p, best.pos)
+    for (const b of bodies) {
+      const e = distance(p, b.pos)
+      if (e < d) [best, d] = [b, e]
+    }
+    return { body: best, d }
+  }
 
-  // The player's car: fast enough and people fly aside, slower and they step out of the way.
+  // A player's car: fast enough and people fly aside, slower and they step out of the way.
   // Returns how many flew. Krysia is left alone, so the race always finds her in place.
-  function knock(c: Pose) {
+  // `only` is another player's car: the people its window saw it touch, by `ref`. They lag a
+  // little behind here, so they are hit wherever they are within a few metres.
+  function knock(c: Pose, only?: Set<string>) {
     let flew = 0
-    const hit = (p: Point): Knock | Point | undefined => {
+    const hit = (p: Point, ref: string): Knock | Point | undefined => {
       const g = gap(c, p)
-      if (g > 0.3) return
+      if (only ? !only.has(ref) || g > 4 : g > 0.3) return
       if (Math.abs(c.speed) > KNOCK)
         return (flew++, { f: fling(c, p), from: p, lie: 1.2 + Math.random(), tilt: 0 })
       const s = Math.sin(c.yaw),
         k = Math.cos(c.yaw),
-        side = Math.sign((p[0] - c.x) * k - (p[1] - c.z) * s) || 1
-      const q: Point = [p[0] + k * side * (0.36 - g), p[1] - s * side * (0.36 - g)]
+        side = Math.sign((p[0] - c.x) * k - (p[1] - c.z) * s) || 1,
+        push = 0.36 - Math.min(g, 0.3)
+      const q: Point = [p[0] + k * side * push, p[1] - s * side * push]
       return clear(q) ? q : undefined
     }
     for (const w of walkers) {
       if (w.knock) continue
-      const r = hit(w.pos)
+      const r = hit(w.pos, 'w' + w.id)
       if (r && 'f' in r) {
         leave(w)
         w.knock = r
@@ -407,11 +461,17 @@ export function pedestrians(
     }
     homes.forEach((h, i) => {
       if (!i || h.knock) return
-      const r = hit(h.p)
+      const r = hit(h.p, 'r' + i)
       if (r && 'f' in r) [h.knock, h.back] = [r, [r.from, people[i].pos]]
       else if (r) h.p = r
     })
     return flew
+  }
+  // Who a car touches now, without moving anyone: what a window that is not the keeper reports.
+  function hits(c: Pose) {
+    const refs = walkers.filter((w) => !w.tilt && gap(c, w.pos) <= 0.3).map((w) => 'w' + w.id)
+    homes.forEach((h, i) => i && !h.tilt && gap(c, h.p) <= 0.3 && refs.push('r' + i))
+    return refs
   }
   // Advance a knocked body; true once it is back on its feet.
   function tumble(k: Knock, at: { pos: Point; floor: number }, dt: number) {
@@ -425,9 +485,9 @@ export function pedestrians(
     k.tilt = T.MathUtils.damp(k.tilt, k.lie > 0 ? -Math.PI / 2 : 0, k.lie > 0 ? 9 : 6, dt)
     return k.lie < -0.7
   }
-  function pose(root: T.Object3D, k: Knock | undefined) {
-    root.position.y += k?.f.h ?? 0
-    root.rotation.x = k?.tilt ?? 0
+  function pose(root: T.Object3D, at: { lift: number; tilt: number }) {
+    root.position.y += at.lift
+    root.rotation.x = at.tilt
   }
 
   // Corner at the far node of the current edge: a mitre when staying on the
@@ -503,9 +563,10 @@ export function pedestrians(
     w.slot = undefined
     w.sit = 0
   }
-  // Most walkers set off towards the player, so the street ahead feels busy.
+  // Most walkers set off towards the nearest player, so the street ahead feels busy.
   function spawn(l: Link, f: number) {
-    const toward = distance(l.b, player) < distance(l.a, player) === Math.random() < 0.7
+    const to = closest([(l.a[0] + l.b[0]) / 2, (l.a[1] + l.b[1]) / 2]).body.pos
+    const toward = distance(l.b, to) < distance(l.a, to) === Math.random() < 0.7
     const [u, v] = toward ? [l.u, l.v] : [l.v, l.u]
     const edge = nodes[u].next.find((e) => e.link === l)!,
       side = fit(edge, l.road ? any([1, -1]) : 1)
@@ -513,10 +574,18 @@ export function pedestrians(
       b = nodes[v].p,
       yaw = angle(a, b),
       pos = offset(a, yaw, side * l.off, distance(a, b) * (v === l.v ? f : 1 - f))
-    const model = pool.pop() ?? dress(scene, made++)
+    const w = person(pool.pop() ?? dress(scene, made++), pos, yaw)
+    Object.assign(w, { prev: u, cur: v, edge, side, to: edge, turn: side })
+    plan(w)
+    walkers.push(w)
+  }
+  // A walker standing at pos, not yet on any way: `spawn` and `settle` put it on one.
+  function person(model: Model, pos: Point, yaw: number): Walker {
     model.root.visible = true
     const pace = model.old ? 0.8 + Math.random() * 0.25 : 1 + Math.random() * 0.45
-    const w: Walker = {
+    const nowhere = nodes[links[0].u].next[0]
+    return {
+      id: model.k,
       pos,
       floor: elevation(pos),
       voice: model.voice,
@@ -524,12 +593,12 @@ export function pedestrians(
       yaw,
       pace,
       swing: 0.45 + pace * 0.25,
-      prev: u,
-      cur: v,
-      edge,
-      side,
-      to: edge,
-      turn: side,
+      prev: nowhere.link.u,
+      cur: nowhere.to,
+      edge: nowhere,
+      side: 1,
+      to: nowhere,
+      turn: 1,
       pts: [],
       wait: 0,
       look: yaw,
@@ -543,9 +612,49 @@ export function pedestrians(
       free: now + 5,
       road: false,
       inside: false,
+      lift: 0,
+      tilt: 0,
     }
+  }
+  // A walker taken over from the previous keeper: put it on the nearest way it can use, heading
+  // the way it faces, on the side of the way it stands.
+  function settle(w: Walker) {
+    const dist = (l: Link) => {
+      const dx = l.b[0] - l.a[0],
+        dz = l.b[1] - l.a[1],
+        t = T.MathUtils.clamp(
+          ((w.pos[0] - l.a[0]) * dx + (w.pos[1] - l.a[1]) * dz) / (dx * dx + dz * dz || 1),
+          0,
+          1,
+        )
+      return Math.hypot(w.pos[0] - l.a[0] - t * dx, w.pos[1] - l.a[1] - t * dz)
+    }
+    const l = links
+      .filter((l) => nearPath(w.pos, [l.a, l.b], 12))
+      .sort((a, b) => dist(a) - dist(b))
+      .find(usable)
+    if (!l) return false
+    const dx = l.b[0] - l.a[0],
+      dz = l.b[1] - l.a[1]
+    const forward = -Math.sin(w.yaw) * dx - Math.cos(w.yaw) * dz >= 0
+    const [u, v] = forward ? [l.u, l.v] : [l.v, l.u]
+    const edge = nodes[u].next.find((e) => e.to === v && e.link === l)!
+    const [ix, iz] = norm(nodes[v].p[0] - nodes[u].p[0], nodes[v].p[1] - nodes[u].p[1])
+    const right = (w.pos[0] - nodes[u].p[0]) * -iz + (w.pos[1] - nodes[u].p[1]) * ix >= 0
+    const side = fit(edge, l.road ? (right ? 1 : -1) : 1)
+    Object.assign(w, {
+      prev: u,
+      cur: v,
+      edge,
+      side,
+      to: edge,
+      turn: side,
+      pts: [],
+      rest: now + 20,
+      free: now + 5,
+    })
     plan(w)
-    walkers.push(w)
+    return true
   }
   // Something within reach straight ahead: the player, a named resident or another walker.
   function ahead(w: Walker, yaw: number) {
@@ -558,7 +667,7 @@ export function pedestrians(
       return along > 0.05 && along < reach && Math.abs(dx * fz - dz * fx) < 0.55
     }
     return (
-      (Math.abs(level - w.floor) < 1.5 && near(player, 1.1)) ||
+      bodies.some((b) => Math.abs(b.floor - w.floor) < 1.5 && near(b.pos, 1.1)) ||
       walkers.some((o) => o !== w && Math.abs(o.floor - w.floor) < 1 && near(o.pos, 0.85)) ||
       homes.some((h) => near(h.p, 0.8))
     )
@@ -624,7 +733,7 @@ export function pedestrians(
     try {
       await pause(0.7)
       for (const [i, text] of exchanges[k].entries()) {
-        if (busy() || distance(a.pos, player) > 35) break
+        if (busy() || closest(a.pos).d > 35) break
         const who = i % 2 ? b : a
         await chatter.say(who, text, 0.9 * T.MathUtils.clamp(1.2 - distance(who.pos, player) / 25, 0.35, 1))
         await pause(0.35)
@@ -643,7 +752,7 @@ export function pedestrians(
     if (talking || now < calm || now < quiet || busy() || chatter.speaking()) return
     const free = (w: Walker) => !w.chat && !w.slot && !w.road && now > w.free
     for (const a of walkers) {
-      if (!free(a) || distance(a.pos, player) > EARSHOT) continue
+      if (!free(a) || closest(a.pos).d > EARSHOT) continue
       const b: Speaker | undefined =
         walkers.find((o) => o !== a && free(o) && distance(o.pos, a.pos) < 3.5) ??
         people.find(
@@ -653,7 +762,7 @@ export function pedestrians(
             now > homes[i].free &&
             distance(homes[i].p, a.pos) < 3 &&
             Math.abs(r.floor - a.floor) < 1.5 &&
-            distance(r.pos, player) > 4,
+            closest(r.pos).d > 4,
         )
       if (!b) continue
       a.free = now + 15
@@ -664,9 +773,18 @@ export function pedestrians(
 
   // Named residents: Krysia stays exactly where the race puts her; the others
   // shuffle a metre or so around their spot and face whoever they talk to.
-  function residents(dt: number) {
+  // Krysia is everyone's own (each player races her), so only she moves in a window that follows.
+  function residents(dt: number, keep: boolean) {
     people.forEach((r, i) => {
       const h = homes[i]
+      if (!i) {
+        h.p = r.pos
+        h.yaw = angle(r.pos, player)
+        return
+      }
+      if (!keep) return
+      h.lift = h.knock?.f.h ?? 0
+      h.tilt = h.knock?.tilt ?? 0
       if (h.knock) {
         const at = { pos: h.p, floor: r.floor }
         if (tumble(h.knock, at, dt)) h.knock = undefined
@@ -685,12 +803,8 @@ export function pedestrians(
         if (!h.back.length) h.to = [...h.p]
         return
       }
-      if (!i) {
-        h.p = r.pos
-        h.yaw = angle(r.pos, player)
-        return
-      }
-      const look = partners.get(r)?.pos ?? (distance(player, h.p) < 7 ? player : undefined)
+      const near = closest(h.p)
+      const look = partners.get(r)?.pos ?? (near.d < 7 ? near.body.pos : undefined)
       let moving = false
       if (look) h.yaw += wrap(angle(h.p, look) - h.yaw) * Math.min(1, dt * 5)
       else if (distance(h.p, h.to) > 0.02) {
@@ -703,54 +817,91 @@ export function pedestrians(
       } else if (now > h.next && !h.still) {
         h.next = now + 5 + Math.random() * 10
         const c = offset(r.pos, Math.random() * 7, 0, 0.4 + Math.random() * 0.9)
-        if (
-          clear(c) &&
-          line(h.p, c, 0.3) &&
-          distance(c, player) > 1.2 &&
-          Math.abs(land(c) - land(r.pos)) < 0.25
-        )
+        if (clear(c) && line(h.p, c, 0.3) && closest(c).d > 1.2 && Math.abs(land(c) - land(r.pos)) < 0.25)
           h.to = c
       }
       h.stride = T.MathUtils.damp(h.stride, moving ? 0.5 : 0, 6, dt)
     })
   }
 
-  function update(t: number, from: Point, floor: number) {
+  // Keep a ring of walkers around every player, scaled to the walkable length there.
+  function populate(from: Point) {
+    const near = links.filter((l) => bodies.some((b) => nearPath(b.pos, [l.a, l.b], RADIUS)))
+    const length = near.reduce((sum, l) => sum + distance(l.a, l.b), 0)
+    const want = Math.min(MAX * bodies.length, CROWD, Math.round(length / 40))
+    for (let i = walkers.length - 1; i >= 0; i--) {
+      const w = walkers[i]
+      if (w.chat || closest(w.pos).d < RADIUS + 15) continue
+      drop(i)
+    }
+    for (
+      let tries = 0, born = 0;
+      tries < 30 && walkers.length < want && near.length && (fill || born < 3);
+      tries++
+    ) {
+      const l = any(near),
+        f = Math.random()
+      const p: Point = [l.a[0] + (l.b[0] - l.a[0]) * f, l.a[1] + (l.b[1] - l.a[1]) * f]
+      const d = closest(p).d
+      // Right after a jump, walkers may appear close to this window's player.
+      const min = fill && distance(p, from) <= d + 0.01 ? 6 : 28
+      if (d < min || d > RADIUS || walkers.some((w) => distance(w.pos, p) < 3) || !usable(l)) continue
+      spawn(l, f)
+      born++
+    }
+    fill = false
+  }
+  function drop(i: number) {
+    const w = walkers[i]
+    leave(w)
+    w.model.root.visible = false
+    pool.push(w.model)
+    walkers.splice(i, 1)
+  }
+  function think(w: Walker, dt: number) {
+    let moved = 0
+    if (w.knock) {
+      const k = w.knock
+      const lying = k.f.rest && k.lie > 0
+      if (tumble(k, w, dt)) {
+        w.knock = undefined
+        w.pts.unshift(k.from)
+        w.stuck = 0
+      }
+      if (!lying && k.f.rest && k.lie > 0 && !busy() && !chatter.speaking(w) && Math.random() < 0.7)
+        void chatter.say(w, any(annoyed), 0.8)
+    } else if (w.chat) w.yaw += wrap(angle(w.pos, w.chat.pos) - w.yaw) * Math.min(1, dt * 5)
+    else if (chatter.speaking(w))
+      w.yaw += wrap(angle(w.pos, closest(w.pos).body.pos) - w.yaw) * Math.min(1, dt * 5)
+    else if (w.sit > 0) {
+      if ((w.sit -= dt) <= 0) leave(w)
+    } else if (w.wait > 0) {
+      w.wait -= dt
+      w.yaw += wrap(w.look - w.yaw) * Math.min(1, dt * 2)
+    } else moved = walk(w, dt)
+    if (moved) w.floor = elevation(w.pos, w.floor)
+    w.step += (moved * 3) / w.swing
+    w.stride = T.MathUtils.damp(w.stride, moved ? w.swing : 0, 6, dt)
+    w.lift = w.knock?.f.h ?? 0
+    w.tilt = w.knock?.tilt ?? 0
+  }
+
+  // `players` starts with this window's own. `keep` is false while another window is the world
+  // keeper: then `follow` moves everyone and this only draws them.
+  function update(t: number, players: Body[], keep = true) {
     const dt = Math.min(0.1, Math.max(0, t - last))
     last = now = t
+    const from = players[0].pos
     player = from
-    level = floor
+    level = players[0].floor
+    bodies = players
     if (distance(from, seen) > 60) fill = true
     seen = from
-    // Keep a ring of walkers around the player, scaled to the walkable length there.
-    if (t - census > 0.5 || fill) {
+    if (keep && !kept) for (let i = walkers.length - 1; i >= 0; i--) if (!settle(walkers[i])) drop(i)
+    kept = keep
+    if (keep && (t - census > 0.5 || fill)) {
       census = t
-      const near = links.filter((l) => nearPath(from, [l.a, l.b], RADIUS))
-      const length = near.reduce((sum, l) => sum + distance(l.a, l.b), 0)
-      const want = Math.min(MAX, Math.round(length / 40))
-      for (let i = walkers.length - 1; i >= 0; i--) {
-        const w = walkers[i]
-        if (w.chat || distance(w.pos, from) < RADIUS + 15) continue
-        leave(w)
-        w.model.root.visible = false
-        pool.push(w.model)
-        walkers.splice(i, 1)
-      }
-      for (
-        let tries = 0, born = 0;
-        tries < 30 && walkers.length < want && near.length && (fill || born < 3);
-        tries++
-      ) {
-        const l = any(near),
-          f = Math.random()
-        const p: Point = [l.a[0] + (l.b[0] - l.a[0]) * f, l.a[1] + (l.b[1] - l.a[1]) * f]
-        const d = distance(p, from)
-        if (d < (fill ? 6 : 28) || d > RADIUS || walkers.some((w) => distance(w.pos, p) < 3) || !usable(l))
-          continue
-        spawn(l, f)
-        born++
-      }
-      fill = false
+      populate(from)
     }
     if (chatter.speaking()) quiet = t + 4
     road.length = 0
@@ -758,37 +909,76 @@ export function pedestrians(
       w.road = onRoad(w.pos)
       if (w.road) road.push(w.pos)
       w.inside = distance(w.pos, from) < 0.5
-      let moved = 0
-      if (w.knock) {
-        const k = w.knock
-        const lying = k.f.rest && k.lie > 0
-        if (tumble(k, w, dt)) {
-          w.knock = undefined
-          w.pts.unshift(k.from)
-          w.stuck = 0
-        }
-        if (!lying && k.f.rest && k.lie > 0 && !busy() && !chatter.speaking(w) && Math.random() < 0.7)
-          void chatter.say(w, any(annoyed), 0.8)
-      } else if (w.chat) w.yaw += wrap(angle(w.pos, w.chat.pos) - w.yaw) * Math.min(1, dt * 5)
-      else if (chatter.speaking(w)) w.yaw += wrap(angle(w.pos, from) - w.yaw) * Math.min(1, dt * 5)
-      else if (w.sit > 0) {
-        if ((w.sit -= dt) <= 0) leave(w)
-      } else if (w.wait > 0) {
-        w.wait -= dt
-        w.yaw += wrap(w.look - w.yaw) * Math.min(1, dt * 2)
-      } else moved = walk(w, dt)
-      if (moved) w.floor = elevation(w.pos, w.floor)
-      w.step += (moved * 3) / w.swing
-      w.stride = T.MathUtils.damp(w.stride, moved ? w.swing : 0, 6, dt)
+      if (keep) think(w, dt)
       const { root, animate } = w.model
       root.position.set(w.pos[0], w.floor + 0.03, w.pos[1])
       root.rotation.y = w.yaw
-      pose(root, w.knock)
-      animate(t, w.step, w.knock ? 0 : w.stride, false, false, w.sit > 0)
+      pose(root, w)
+      animate(t, w.step, w.knock || w.tilt ? 0 : w.stride, false, false, w.sit > 0)
     }
-    residents(dt)
-    strike()
+    residents(dt, keep)
+    if (keep) strike()
   }
+
+  // The keeper's side of the network: everyone it keeps, rounded.
+  function snapshot() {
+    const w: WalkerRow[] = walkers.map((w) => [
+      w.id,
+      round(w.pos[0]),
+      round(w.pos[1]),
+      round(w.yaw),
+      round(w.stride),
+      w.sit > 0 ? 1 : 0,
+      ...knocked(w.lift, w.tilt),
+    ])
+    const h: HomeRow[] = homes
+      .slice(1)
+      .map((h, i) => [
+        i + 1,
+        round(h.p[0]),
+        round(h.p[1]),
+        round(h.yaw),
+        round(h.stride),
+        ...knocked(h.lift, h.tilt),
+      ])
+    return { w, h }
+  }
+  // Everyone else's side: put walkers and residents where the keeper has them. A walker the
+  // keeper no longer sends is gone; one it starts sending is dressed by its id.
+  function follow(rows: WalkerRow[], homeRows: HomeRow[]) {
+    const ids = new Set(rows.map((r) => r[0]))
+    for (let i = walkers.length - 1; i >= 0; i--) if (!ids.has(walkers[i].id)) drop(i)
+    for (const [id, x, z, yaw, stride, sit, lift = 0, tilt = 0] of rows) {
+      const pos: Point = [x, z]
+      let w = walkers.find((w) => w.id === id)
+      if (!w) {
+        const k = pool.findIndex((m) => m.k === id)
+        w = person(k < 0 ? dress(scene, id) : pool.splice(k, 1)[0], pos, yaw)
+        made = Math.max(made, id + 1)
+        walkers.push(w)
+      }
+      const moved = distance(w.pos, pos)
+      if (moved > 0) w.floor = elevation(pos, w.floor)
+      if (moved < 3) w.step += (moved * 3) / Math.max(0.45, stride || w.swing)
+      Object.assign(w, { pos, yaw, stride, sit, lift, tilt })
+    }
+    for (const [i, x, z, yaw, stride, lift = 0, tilt = 0] of homeRows) {
+      const h = homes[i]
+      if (!h) continue
+      const pos: Point = [x, z],
+        moved = distance(h.p, pos)
+      if (moved < 3) h.step += moved * (stride > 0.3 ? 3 : 5)
+      Object.assign(h, { p: pos, yaw, stride, lift, tilt })
+    }
+  }
+  // A speaker as the network names it, and back: walkers by id, named residents by index.
+  const ref = (who: Speaker) => {
+    const i = people.indexOf(who as (typeof people)[number])
+    return i >= 0 ? 'r' + i : 'model' in who ? 'w' + (who as Walker).id : undefined
+  }
+  const speaker = (ref: string): Speaker | undefined =>
+    ref[0] === 'r' ? people[Number(ref.slice(1))] : walkers.find((w) => 'w' + w.id === ref)
+
   return {
     update,
     // Walkers on a carriageway, for cars to yield to.
@@ -796,8 +986,13 @@ export function pedestrians(
     crowd: () => walkers as Speaker[],
     pose: (i: number) => homes[i],
     // Lift and tip a named resident's model while knocked over.
-    tip: (i: number, root: T.Object3D) => pose(root, homes[i].knock),
+    tip: (i: number, root: T.Object3D) => pose(root, homes[i]),
     knock,
+    hits,
+    snapshot,
+    follow,
+    ref,
+    speaker,
     busy: (who: Speaker) => talking || partners.has(who),
   }
 }

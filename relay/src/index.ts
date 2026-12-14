@@ -14,7 +14,7 @@ type Env = { ROOM: DurableObjectNamespace<Room> }
 type Tag = { id: string; seq: number; host: boolean; chat: number }
 
 const CROWD = 24,
-  FRAME_MAX = 4096,
+  FRAME_MAX = 32_768, // the town snapshot the world keeper sends is a few kilobytes
   CHAT_MAX = 200,
   CHAT_GAP = 900,
   SILENT = 15_000, // a socket that has not pinged for this long is dead, whatever TCP says

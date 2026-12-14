@@ -6,7 +6,9 @@ import type { Marker } from './radar'
 import { remotes as makeRemotes } from './remotes'
 
 // Everything the player sees of other people: avatars, the counter, the player list, toasts and
-// chat. Pedestrians, traffic and parked cars stay local to each window.
+// chat. It also names the world keeper, the one window that runs pedestrians and traffic for
+// everyone (town.ts): whoever keeps it now while its tab is in front, else the host, else the
+// awake player with the lowest id.
 export type Local = {
   x: number
   y: number
@@ -19,6 +21,7 @@ export type Local = {
 }
 const el = (id: string) => document.getElementById(id)!
 const SEND_EVERY = 100,
+  AWAKE_FOR = 2500, // a player whose last pose is older than this, or says it is away, is asleep
   FADE_AFTER = 10_000,
   CHAT_LINES = 6
 const doing: Record<Mode, string> = { walk: 'pieszo', scooter: 'hulajnoga', car: 'samochód' }
@@ -28,6 +31,9 @@ export function multiplayer(scene: T.Scene) {
   const others = makeRemotes(scene)
   const muted = new Set<string>()
   const spoke = new Map<string, number>()
+  // When each player last sent a pose from a tab in front, for picking the keeper.
+  const awake = new Map<string, number>()
+  const listeners: ((m: Wire, from: string) => void)[] = []
   let net: Net | undefined,
     local: Local | undefined,
     sentMode: Mode | undefined,
@@ -71,7 +77,29 @@ export function multiplayer(scene: T.Scene) {
       stride: round(stride),
       airborne,
       carColor: mode === 'car' ? carColor : undefined,
+      // A hidden tab stops drawing frames, so it cannot keep the world going.
+      away: document.hidden || undefined,
     })
+  }
+  document.addEventListener('visibilitychange', sendPose)
+
+  // --- The world keeper ---
+  // `current` keeps the world while it is here and awake; otherwise the host, else the lowest id.
+  function keeperId(current?: string) {
+    if (!net) return undefined
+    const me = net.id,
+      all = [{ id: me, host: net.host }, ...net.peers()]
+    const up = (id: string) =>
+      id === me ? !document.hidden : performance.now() - (awake.get(id) ?? -Infinity) < AWAKE_FOR
+    if (current && all.some((p) => p.id === current) && up(current)) return current
+    const host = all.find((p) => p.host)
+    if (host && up(host.id)) return host.id
+    return (
+      all
+        .filter((p) => up(p.id))
+        .map((p) => p.id)
+        .sort()[0] ?? me
+    )
   }
 
   // --- Counter and player list ---
@@ -229,8 +257,11 @@ export function multiplayer(scene: T.Scene) {
     const id = String(m.id)
     const who = net.peers().find((p) => p.id === id)
     if (!who) return
-    if (m.type === 'pose') others.pose(who, m, now())
-    else if (m.type === 'chat') {
+    if (m.type === 'pose') {
+      others.pose(who, m, now())
+      if (m.away) awake.delete(id)
+      else awake.set(id, performance.now())
+    } else if (m.type === 'chat') {
       const text = cleanText(m.text),
         last = spoke.get(id) ?? 0
       spoke.set(id, Date.now())
@@ -238,7 +269,7 @@ export function multiplayer(scene: T.Scene) {
       if (!text || muted.has(id) || Date.now() - last < 800) return
       line(id, who.name, text)
       others.say(id, text, now())
-    }
+    } else listeners.forEach((cb) => cb(m, id))
   }
   function teardown() {
     clearInterval(sender)
@@ -251,6 +282,7 @@ export function multiplayer(scene: T.Scene) {
     log.replaceChildren()
     muted.clear()
     spoke.clear()
+    awake.clear()
     for (const id of ['online', 'chat', 'chatBtn']) el(id).hidden = true
     net = undefined
   }
@@ -268,6 +300,7 @@ export function multiplayer(scene: T.Scene) {
           toast(`Wychodzi: ${p.name}`)
           others.remove(p.id)
           muted.delete(p.id)
+          awake.delete(p.id)
           refresh()
         })
         room.onChange(refresh)
@@ -293,6 +326,14 @@ export function multiplayer(scene: T.Scene) {
   return {
     join,
     active: () => !!net,
+    id: () => net?.id,
+    keeperId,
+    hostId: () => (net?.host ? net.id : net?.peers().find((p) => p.host)?.id),
+    // Messages for town.ts: to everyone else, and from them (any type this file does not handle).
+    send: (msg: { type: string; [key: string]: unknown }) => net?.send({ ...msg, id: net.id }),
+    onMessage: (cb: (m: Wire, from: string) => void) => void listeners.push(cb),
+    // The other players as bodies in the world, for the keeper to keep the town around them.
+    bodies: () => (net ? others.list() : []),
     // The local player's latest pose: sent at 10 Hz, and at once when the mode changes.
     pose(p: Local) {
       local = p
