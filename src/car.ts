@@ -132,12 +132,13 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   }
   for (const list of cells.values()) {
     const mesh = fleet(scene, list[0].model, list.length, 0.94)
+    // Bounds are computed per instance up to `count`, so set it before placing.
+    for (const m of mesh) m.count = list.length
     list.forEach((s, i) => {
       slot.set(s, { mesh, i })
       mesh[0].setColorAt(i, new T.Color(s.color))
       place(s)
     })
-    for (const m of mesh) m.count = list.length
   }
 
   let spot: Spot | undefined, body: ReturnType<typeof rig> | undefined
