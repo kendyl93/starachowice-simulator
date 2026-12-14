@@ -13,7 +13,7 @@ const sheet = 0x805354,
   steel = 0x54342b
 // Street View palette: butter yellow and sage walls, mustard pilasters, dark
 // brown fascia and downspouts, orange brick plinth, cream-yellow railings.
-const yellow = 0xe6cf88,
+const yellow = 0xe8d495,
   sage = 0xb9c7a1,
   ivory = 0xece7d4,
   mustard = 0xd9b45e,
@@ -33,6 +33,8 @@ type Stair = {
   right: number
   garages: number[]
   bench?: Point
+  // A bare grey gable on this end of the block, as Street View shows behind the 5a kiosk.
+  gable?: 'left' | 'right'
   // Street View (Sept 2024): every staircase is painted as its own segment.
   // Left wing, stairwell tower and right wing, as [left, tower, right].
   tone: [number, number, number]
@@ -115,6 +117,7 @@ export const lelewela: Block[] = [
       },
       {
         door: [1282.8, -942.3],
+        gable: 'right',
         left: 6.21,
         right: 6.63,
         garages: [-4.14, 4.2],
@@ -130,6 +133,7 @@ export const lelewela: Block[] = [
     stairs: [
       {
         door: [1312.1, -943.2],
+        gable: 'left',
         left: 9.2,
         right: 7.9,
         garages: [-7.42, -4.04, 4.13],
@@ -265,6 +269,10 @@ function facade(g: T.Group, stair: Stair) {
     box(g, 0xe9e4d4, x, 2.3, 0.55, w, 0.14, 0.5)
     box(g, fascia, x, 2.43, 0.52, w, 0.1, 0.62)
   }
+  if (stair.gable) {
+    const s = stair.gable === 'left' ? -1 : 1
+    box(g, 0xa7a59d, s * ((s < 0 ? stair.left : stair.right) + 0.02), mid, 3.9, 0.14, h, 6.2)
+  }
   // Mustard pilaster at each end of the segment and a downspout beside it.
   for (const [x, s] of [
     [-stair.left + 0.15, -1],
@@ -345,10 +353,10 @@ function plum(g: T.Group, p: Point, s = 1) {
   const tree = group(g, p, 0, land(p))
   rod(tree, 0x4a382d, 0, 1.3 * s, 0, 0.09 * s, 2.6 * s)
   for (const [x, y, z, r, c] of [
-    [0, 3.4, 0, 1.55, 0x4d2c4c],
-    [0.9, 2.9, 0.4, 1.1, 0x5e3859],
-    [-0.8, 3.0, -0.5, 1.15, 0x442842],
-    [0.2, 4.1, -0.2, 0.9, 0x5a3456],
+    [0, 3.4, 0, 1.55, 0x5b3459],
+    [0.9, 2.9, 0.4, 1.1, 0x6d4468],
+    [-0.8, 3.0, -0.5, 1.15, 0x51304f],
+    [0.2, 4.1, -0.2, 0.9, 0x69405f],
   ] as const)
     oval(tree, c, x * s, y * s, z * s, r * s, r * 0.85 * s, r * s)
   block(p, 0.45)
@@ -550,6 +558,12 @@ export function lelewelaStreet(g: T.Group, car: ParkCar) {
     box(pole, 0x585b5e, 1.6, 7.05, 0, 0.95, 0.15, 0.38)
     box(pole, cream, 1.6, 6.97, 0, 0.8, 0.04, 0.3)
   }
+  // Weeping willows on the Dwernickiego lawns, as seen from the street.
+  for (const p of [
+    [1226, -960],
+    [1201, -975],
+  ] as Point[])
+    willow(g, p)
   const bump = group(g, [1198.5, -960.9], 0.797, 24)
   for (let i = -5; i <= 5; i++)
     box(bump, i % 2 ? 0x96473c : 0xd4c7ad, i * 0.435, 0.083, 0, 0.43, 0.091, 0.596)
@@ -568,7 +582,7 @@ function apartment(g: T.Group, building: Building, b: Block) {
   surface(g, building.p, b.paint, y + 2.33, eaves - 2.33)
   b.stairs.forEach(({ door, left, right, garages }, index) => {
     const bay = group(g, door, yaw, y)
-    roof(bay, (right - left) / 2, left + right, eaves, b.paint)
+    roof(bay, (right - left) / 2, left + right, eaves, b.stairs[index].gable ? 0xa7a59d : b.paint)
     facade(bay, b.stairs[index])
     entrance(bay, b, index)
     for (const [j, x] of garages.entries()) garage(bay, x, index + j)
@@ -634,10 +648,10 @@ export function localBuilding(g: T.Group, b: Building) {
   const y = land(b.p[0])
   if (blockSpec) apartment(g, b, blockSpec)
   else if (neighbors) {
-    surface(g, b.p, 0xe9dec3, y, 10.09)
+    surface(g, b.p, 0xece5d3, y, 10.09)
     for (const [p, rot, w] of neighbors) {
       const segment = group(g, p, (-rot * Math.PI) / 180, y)
-      roof(segment, 0, w, 10.09, 0xffe7be)
+      roof(segment, 0, w, 10.09, 0xece5d3, 0x7c3a43, 0x93505a)
       const rear = group(segment, [0, 11.49], Math.PI)
       for (let i = 0; i < 3; i++) {
         for (const x of [-5.1, -1.97, 1.97, 5.1]) {
@@ -650,7 +664,8 @@ export function localBuilding(g: T.Group, b: Building) {
           for (let j = 0; j < 4; j++)
             box(rear, trim, x, 1.487 + i * 2.87 + j * 0.224, -1.742, 3.38, 0.14, 0.07)
           for (const k of [-1, 1]) {
-            box(rear, trim, x + k * 1.642, 1.79 + i * 2.87, -1.746, 0.064, 1.11, 0.064)
+            if (i === 0) box(rear, 0xe6e2d6, x + k * 1.642, 3.7, -1.72, 0.24, 7.4, 0.24)
+            box(rear, 0x4d3128, x + k * 1.642, 1.79 + i * 2.87, -1.746, 0.064, 1.11, 0.064)
             for (let j = 0; j < 4; j++)
               box(rear, trim, x + k * 1.642, 1.487 + i * 2.87 + j * 0.224, -0.92, 0.076, 0.14, 1.65)
           }
@@ -658,9 +673,10 @@ export function localBuilding(g: T.Group, b: Building) {
       }
     }
   } else if (annex) {
-    const h = annex === '3a' ? 5.8 : 3.58
-    surface(g, b.p, 0xe8d8bb, y, h)
-    surface(g, b.p, annex === '3a' ? 0x913e35 : 0x504d51, y + h, 0.29)
+    const kiosk = annex === '5a'
+    const h = annex === '3a' ? 5.8 : kiosk ? 2.75 : 3.58
+    surface(g, b.p, kiosk ? 0x2c3241 : 0xe8d8bb, y, h)
+    surface(g, b.p, annex === '3a' ? 0x913e35 : kiosk ? 0x7e3d3c : 0x504d51, y + h, kiosk ? 0.85 : 0.29)
     if (annex === '3a') shopEntrance(g, y)
     for (let i = 1; i < b.p.length; i++) {
       const a = b.p[i - 1],
@@ -669,8 +685,8 @@ export function localBuilding(g: T.Group, b: Building) {
       if (d < 2.41) continue
       const wall = group(g, a, angle(a, end), y)
       for (let j = 1.14; j < d; j += 2.3) {
-        box(wall, 0x344653, 0, 1.61, -j, 0.143, 2.12, 1.889)
-        box(wall, frame, 0, 1.61, -j, 0.16, 2.16, 0.083)
+        box(wall, kiosk ? 0x1d2530 : 0x344653, 0, 1.61, -j, 0.143, 2.12, 1.889)
+        box(wall, kiosk ? 0xc9792d : frame, 0, 1.61, -j, 0.16, 2.16, 0.083)
       }
     }
   } else return false
