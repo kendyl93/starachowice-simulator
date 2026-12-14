@@ -126,9 +126,14 @@ export function obstruct(shape: Path) {
       grid.get(key)!.push(shape)
     }
   }
+  return shape
+}
+// Free a shape again, e.g. when the player drives a parked car away.
+export function unobstruct(shape: Path) {
+  for (const list of grid.values()) if (list.includes(shape)) list.splice(list.indexOf(shape), 1)
 }
 export function block(p: Point, w: number, d = w, yaw = 0) {
-  obstruct(
+  return obstruct(
     [
       [-w, -d],
       [w, -d],

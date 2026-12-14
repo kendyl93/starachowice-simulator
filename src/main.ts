@@ -4,6 +4,7 @@ import { character, people, scooter } from './actors'
 import { group } from './art'
 import { gameAudio } from './audio'
 import { belfry } from './bells'
+import { cars } from './car'
 import { sunlight } from './environment'
 import {
   angle,
@@ -63,6 +64,7 @@ function init() {
   scene.add(sun, sun.target)
   const updateWorld = world(scene)
   const updateTraffic = traffic(scene)
+  const car = cars(scene, audio)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
   const drawMap = radar()
@@ -132,10 +134,12 @@ function init() {
   const racing = () => stage >= 0
   const goal = () => (racing() ? route[stage] : stage === ready ? people[0].pos : null)
   const nearest = () =>
-    people.findIndex(
-      ({ pos, floor: y }, i) =>
-        (i !== 0 || !racing()) && Math.abs(y - floor) < 1.9 && distance(pos, position) < 3.25,
-    )
+    car.driving()
+      ? -1
+      : people.findIndex(
+          ({ pos, floor: y }, i) =>
+            (i !== 0 || !racing()) && Math.abs(y - floor) < 1.9 && distance(pos, position) < 3.25,
+        )
   function notify(message: string, seconds = 1.8) {
     warning = message
     warnUntil = elapsed + seconds
@@ -173,6 +177,7 @@ function init() {
     el('confirm').focus()
   }
   function reset(again = false) {
+    car.exit(true)
     stage = ready
     position = again ? [...start] : [...estateStart]
     people[0].pos = local(-1.47, 9.7)
@@ -211,7 +216,7 @@ function init() {
     dialog(
       district(position),
       'Sterowanie',
-      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź lub zsiądź z hulajnogi\nF  —  porozmawiaj\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.',
+      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny. Podczas wyścigu auta zostają na parkingu.',
     )
   }
   el('pause').onclick = pause
@@ -241,6 +246,7 @@ function init() {
         el('guide').textContent = 'Miejsce niedostępne. Wybierz inny przystanek.'
         return
       }
+      car.exit(true)
       position = [...d.point]
       yaw = facing = d.yaw
       pitch = d.pitch ?? initialPitch
@@ -310,6 +316,29 @@ function init() {
         `Punkt ${stage + 1} z ${route.length}   •   ${(elapsed - raceStart).toFixed(1).replace('.', ',')} s`
     }
   }
+  // E: leave the car, else get off the scooter, else take a car within reach, else summon the scooter.
+  const enterable = () =>
+    !riding && !racing() && !height && !car.driving() ? car.near(position, floor) : undefined
+  function use() {
+    if (car.driving()) {
+      if (Math.abs(car.speed()) > 2.5) return notify('Zatrzymaj auto, żeby wysiąść')
+      const door = car.exit()
+      if (!door) return notify('Za ciasno, żeby otworzyć drzwi')
+      position = door
+      floor = elevation(door, floor)
+      speed = 0
+      return audio.ping(410)
+    }
+    const spot = enterable()
+    if (!spot) return toggleRide()
+    car.enter(spot)
+    position = car.at()
+    floor = car.floor()
+    yaw = facing = car.yaw()
+    speed = 0
+    audio.ping(520)
+    notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica', 2.6)
+  }
   function toggleRide() {
     if (height > 0.01) return
     riding = !riding
@@ -345,8 +374,8 @@ function init() {
     if (e.repeat) return
     if (e.code === 'KeyH') help()
     if (e.code === 'KeyF') talk()
-    if (e.code === 'KeyE') toggleRide()
-    if (e.code === 'Space' && height === 0) {
+    if (e.code === 'KeyE') use()
+    if (e.code === 'Space' && height === 0 && !car.driving()) {
       vY = 5.6
       audio.ping(350)
     }
@@ -381,11 +410,14 @@ function init() {
     knob = stick.querySelector('i')!
   let stickPointer = -1,
     stickX = 0,
-    stickY = 0
+    stickY = 0,
+    analog: Point = [0, 0]
   function setStick(dx: number, dy: number) {
     const max = 40,
       len = Math.hypot(dx, dy),
       clamped = Math.min(len, max)
+    // At the wheel the stick is analog: across steers, up and down are gas and brake.
+    analog = len < 10 ? [0, 0] : [(dx / len) * (clamped / max), (-dy / len) * (clamped / max)]
     knob.setAttribute(
       'style',
       len ? `transform:translate(${(dx / len) * clamped}px,${(dy / len) * clamped}px)` : '',
@@ -422,16 +454,20 @@ function init() {
   stick.addEventListener('pointerup', releaseStick)
   stick.addEventListener('pointercancel', releaseStick)
   stick.addEventListener('lostpointercapture', releaseStick)
+  // In the car the jump button is the handbrake while held.
+  for (const end of ['pointerup', 'pointercancel', 'pointerleave'])
+    el('jumpBtn').addEventListener(end, () => keys.delete('Space'))
   el('jumpBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
-    if (height === 0) {
+    if (car.driving()) keys.add('Space')
+    else if (height === 0) {
       vY = 5.6
       audio.ping(350)
     }
   })
   el('rideBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
-    toggleRide()
+    use()
   })
   el('talkBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
@@ -445,6 +481,25 @@ function init() {
     const boost = !exhausted && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
     yaw -= (axis('ArrowRight', 'ArrowLeft') * 2.4 + (riding ? x * 1.97 : 0)) * dt
     pitch = T.MathUtils.clamp(pitch + axis('ArrowDown', 'ArrowUp') * dt, -0.06, 1.04)
+    if (car.driving()) {
+      const [steer, gas] = stickPointer >= 0 ? analog : [x, z]
+      const others: Point[] = [[ride.position.x, ride.position.z], ...people.map((_, i) => life.pose(i).p)]
+      const travelled = car.drive(dt, gas, steer, keys.has('Space'), others)
+      position = car.at()
+      floor = car.floor()
+      speed = car.speed()
+      facing = car.yaw()
+      // Chase cam: swing back behind the car unless the player is looking around.
+      if (!dragging) yaw += Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw)) * Math.min(1, dt * 2.6)
+      metres += travelled
+      energy = Math.min(1, energy + dt * 0.175)
+      exhausted = energy < 0.32 && exhausted
+      height = vY = stride = 0
+      audio.drive(0)
+      audio.ring(distance(position, belfry))
+      remarks(elapsed, position, floor, false, (who) => life.busy(who))
+      return
+    }
     const dir = riding ? yaw : yaw - Math.atan2(x, z)
     if (riding) {
       speed = T.MathUtils.damp(speed, z * (z < 0 ? 4 : boost ? 16 : 9), z ? 4 : 7, dt)
@@ -494,24 +549,25 @@ function init() {
     }
     sun.target.position.set(x, floor, z)
     sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
-    const radius = riding ? 5.6 : 4.52
+    const radius = car.driving() ? 7.6 : riding ? 5.6 : 4.52
+    const lift = car.driving() ? 1.95 : 1.36
     let length = radius * Math.cos(pitch)
     for (let d = 0.35; d < length; d += 0.2) {
       const behind = offset(position, yaw, 0, -d)
-      if (solid(behind, 0.14) || land(behind) > floor + 0.97 + Math.tan(pitch) * d) {
+      if (solid(behind, 0.14) || land(behind) > floor + lift - 0.39 + Math.tan(pitch) * d) {
         length = Math.max(0.18, d - 0.21)
         break
       }
     }
     const eye = offset(position, yaw, 0, -length)
-    camera.position.set(eye[0], floor + 1.36 + height * 0.65 + Math.tan(pitch) * length, eye[1])
+    camera.position.set(eye[0], floor + lift + height * 0.65 + Math.tan(pitch) * length, eye[1])
     camera.rotation.set(-pitch, yaw, 0, 'YXZ')
     camera.updateMatrixWorld()
-    player.root.visible = length > 1.2
+    player.root.visible = length > 1.2 && !car.driving()
     if (riding) ride.visible = player.root.visible
     updateWorld(elapsed, camera)
     life.update(elapsed, position, floor)
-    updateTraffic(elapsed, position, [ride.position.x, ride.position.z], life.road)
+    updateTraffic(elapsed, position, [ride.position.x, ride.position.z], life.road, car.bodies())
     npcs.forEach(({ root, animate }, i) => {
       const { p, yaw, stride } = life.pose(i)
       root.visible = i !== 0 || !racing()
@@ -573,18 +629,26 @@ function init() {
       lastQuarter = quarter
       el('metres').textContent = `${Math.floor(metres).toString().padStart(5, '0')} m`
       el('energy').firstElementChild!.setAttribute('style', `transform:scaleX(${energy})`)
-      el('mode').classList.toggle('riding', riding)
-      el('mode').setAttribute('aria-label', riding ? 'Hulajnoga' : 'Pieszo')
+      el('mode').classList.toggle('riding', riding || car.driving())
+      el('mode').setAttribute('aria-label', car.driving() ? 'Samochód' : riding ? 'Hulajnoga' : 'Pieszo')
       document.querySelector('time')!.textContent =
         `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
     }
-    const i = nearest()
+    const i = nearest(),
+      spot = i < 0 && enterable()
     const notice = el('notice')
-    notice.hidden = i < 0 && elapsed >= warnUntil
+    notice.hidden = i < 0 && !spot && elapsed >= warnUntil
     if (i >= 0) notice.innerHTML = `<kbd>F</kbd> Rozmawiaj • ${people[i].name}`
+    else if (spot) notice.innerHTML = '<kbd>E</kbd> Wsiądź • samochód'
     else if (!notice.hidden) notice.textContent = warning
-    el('speed').hidden = !riding
-    if (riding) el('speed').querySelector('b')!.textContent = String(Math.round(Math.abs(speed) * 3.6))
+    const driving = car.driving()
+    el('speed').hidden = !riding && !driving
+    el('speed').querySelector('div')!.textContent = driving ? 'Samochód' : 'Kukiryniarz'
+    if (riding || driving)
+      el('speed').querySelector('b')!.textContent = String(Math.round(Math.abs(speed) * 3.6))
+    el('mount').textContent = driving ? 'Wysiądź' : riding ? 'Zsiądź' : spot ? 'Wsiądź' : 'Hulajnoga'
+    el('shift').parentElement!.hidden = driving
+    el('space').textContent = driving ? 'Ręczny' : 'Skok'
     if (stage === done && elapsed - finishTime > 6) el('quest').hidden = true
   }
   let last = performance.now()

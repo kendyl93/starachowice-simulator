@@ -15,6 +15,7 @@ import {
   type Point,
 } from './geo'
 
+export type Model = (g: T.Object3D, c: number) => void
 // The parked hatchback, shared with the static rows. Paint parts use colour c.
 export function sedan(g: T.Object3D, c: number) {
   box(g, c, 0, 0.63, 0, 1.79, 0.71, 4.16)
@@ -25,6 +26,43 @@ export function sedan(g: T.Object3D, c: number) {
     box(g, 0xed472f, s * 0.58, 0.739, 2.087, 0.47, 0.2, 0.04)
     for (const z of [-1.36, 1.36]) rod(g, dark, s * 0.857, 0.35, z, 0.35, 0.18).rotation.z = Math.PI / 2
   }
+}
+
+// Two instanced draws per model: paint takes per-car colour, the rest keeps its own.
+const merged = new Map<Model, T.BufferGeometry[]>()
+export function fleet(parent: T.Object3D, model: Model, max: number, roughness = 0.6) {
+  if (!merged.has(model)) {
+    const template = new T.Group()
+    model(template, 0xffffff)
+    template.updateMatrixWorld(true)
+    const painted: T.BufferGeometry[] = [],
+      fixed: T.BufferGeometry[] = []
+    template.traverse((m) => {
+      if (!(m instanceof T.Mesh)) return
+      const geo = (m.geometry as T.BufferGeometry).clone().applyMatrix4(m.matrixWorld)
+      const color = (m.material as T.MeshStandardMaterial).color
+      if (color.getHex() === 0xffffff) return painted.push(geo)
+      const tint = new Float32Array(geo.getAttribute('position').count * 3)
+      for (let j = 0; j < tint.length; j += 3) color.toArray(tint, j)
+      geo.setAttribute('color', new T.BufferAttribute(tint, 3))
+      fixed.push(geo)
+    })
+    merged.set(model, [mergeGeometries(painted), mergeGeometries(fixed)])
+  }
+  const [paint, rest] = merged.get(model)!
+  const body = new T.InstancedMesh(paint, new T.MeshStandardMaterial({ flatShading: true, roughness }), max)
+  const trim = new T.InstancedMesh(
+    rest,
+    new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.94 }),
+    max,
+  )
+  for (const m of [body, trim]) {
+    m.castShadow = m.receiveShadow = true
+    m.count = 0
+    parent.add(m)
+  }
+  body.setColorAt(0, new T.Color())
+  return [body, trim] as const
 }
 
 // km/h ÷ 3.6. Unnamed service ways are parking aisles and driveways.
@@ -38,11 +76,9 @@ const limits: Record<string, number> = {
   service: 5,
 }
 type Edge = { to: number; lane: number; limit: number }
-type Car = {
-  x: number
-  z: number
-  yaw: number
-  speed: number
+// Shared by AI cars and the player's cars, driven or left in the street.
+export type Pose = { x: number; z: number; yaw: number; speed: number }
+type Car = Pose & {
   lean: number
   prev: number
   cur: number
@@ -110,42 +146,11 @@ export function traffic(scene: T.Scene) {
   const edges = nodes.flatMap((n, from) => n.next.map((e) => ({ from, ...e })))
   console.info(`Traffic: ${streets} streets, ${edges.length / 2} edges, ${nodes.length} nodes`)
 
-  // Two instanced draws: paint takes per-car colour, the rest keeps its own.
-  const template = new T.Group()
-  sedan(template, 0xffffff)
-  template.updateMatrixWorld(true)
-  const painted: T.BufferGeometry[] = [],
-    fixed: T.BufferGeometry[] = []
-  template.traverse((m) => {
-    if (!(m instanceof T.Mesh)) return
-    const geo = (m.geometry as T.BufferGeometry).clone().applyMatrix4(m.matrixWorld)
-    const color = (m.material as T.MeshStandardMaterial).color
-    if (color.getHex() === 0xffffff) return painted.push(geo)
-    const tint = new Float32Array(geo.getAttribute('position').count * 3)
-    for (let j = 0; j < tint.length; j += 3) color.toArray(tint, j)
-    geo.setAttribute('color', new T.BufferAttribute(tint, 3))
-    fixed.push(geo)
-  })
-  const body = new T.InstancedMesh(
-    mergeGeometries(painted),
-    new T.MeshStandardMaterial({ flatShading: true, roughness: 0.6 }),
-    MAX,
-  )
-  const trim = new T.InstancedMesh(
-    mergeGeometries(fixed),
-    new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.94 }),
-    MAX,
-  )
-  for (const m of [body, trim]) {
-    m.castShadow = m.receiveShadow = true
-    m.frustumCulled = false
-    m.count = 0
-    scene.add(m)
-  }
-  body.setColorAt(0, new T.Color())
+  const [body, trim] = fleet(scene, sedan, MAX)
+  body.frustumCulled = trim.frustumCulled = false
 
   const cars: Car[] = []
-  const hit = (c: Car, [x, z]: Point, r: number) => {
+  const hit = (c: Pose, [x, z]: Point, r: number) => {
     const dx = x - c.x,
       dz = z - c.z,
       s = Math.sin(c.yaw),
@@ -153,7 +158,7 @@ export function traffic(scene: T.Scene) {
     return Math.abs(-dx * s - dz * k) < HALF_L + r && Math.abs(dx * k - dz * s) < HALF_W + r
   }
   // Three circles per body; 1.6 m apart still lets oncoming cars pass on narrow lanes.
-  const bump = (a: { x: number; z: number; yaw: number }, b: Car) => {
+  const bump = (a: Omit<Pose, 'speed'>, b: Pose) => {
     if (Math.hypot(a.x - b.x, a.z - b.z) > 6) return false
     for (const i of [-1.3, 0, 1.3])
       for (const j of [-1.3, 0, 1.3])
@@ -276,11 +281,19 @@ export function traffic(scene: T.Scene) {
     seen: Point = [0, 0]
   const pose = new T.Object3D()
   pose.rotation.order = 'YXZ'
+  let mine: Pose[] = []
   // Pedestrians consult these before stepping off the kerb or into a car.
   const near = (p: Point, r: number) =>
-    cars.some((c) => c.speed > 0.8 && Math.hypot(c.x - p[0], c.z - p[1]) < r)
-  const blocks = (p: Point, r: number) => cars.some((c) => hit(c, p, r))
-  const update = (t: number, player: Point, scooter: Point, walkers: Point[] = []) => {
+    [...cars, ...mine].some((c) => Math.abs(c.speed) > 0.8 && Math.hypot(c.x - p[0], c.z - p[1]) < r)
+  const blocks = (p: Point, r: number) => [...cars, ...mine].some((c) => hit(c, p, r))
+  const update = (
+    t: number,
+    player: Point,
+    scooter: Point,
+    walkers: Point[] = [],
+    yours: Pose[] = [],
+  ) => {
+    mine = yours
     const dt = Math.min(0.1, Math.max(0, t - last))
     last = t
     if (distance(player, seen) > 60) fill = true
@@ -342,6 +355,14 @@ export function traffic(scene: T.Scene) {
             blocker = o
           }
         }
+      // The player's car counts like the player, oncoming or not.
+      for (const o of mine) {
+        const dx = o.x - c.x,
+          dz = o.z - c.z
+        const along = -dx * s - dz * k
+        if (along > 0 && along < 30 && Math.abs(dx * k - dz * s) < 1.9)
+          gap = Math.min(gap, along - 2 * HALF_L)
+      }
       const f = project(c)
       const aim = ahead(c, f, 3 + c.speed * 0.35),
         far = ahead(c, f, 14)
@@ -359,7 +380,8 @@ export function traffic(scene: T.Scene) {
       const into =
         c.ghost <= 0 ? cars.find((o) => o !== c && bump(c, o) && !bump({ x, z, yaw }, o)) : undefined
       const walker = walkers.some((w) => !pinned.includes(w) && hit(c, w, 0.35))
-      if (into || walker || hit(c, player, 0.4) || hit(c, scooter, 0.7)) {
+      const theirs = mine.some((o) => bump(c, o) && !bump({ x, z, yaw }, o))
+      if (into || walker || theirs || hit(c, player, 0.4) || hit(c, scooter, 0.7)) {
         Object.assign(c, { x, z, yaw, speed: 0 })
         c.blocker = into ?? c.blocker
       }

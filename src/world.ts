@@ -1,11 +1,11 @@
 import * as T from 'three'
 import { batch, box, cream, dark, group, pick, rod, sign, surface } from './art'
-import { angle, block, distance, land, map, obstruct, offset, type Point, type Building } from './geo'
+import { angle, distance, land, map, obstruct, offset, type Point, type Building } from './geo'
 import { atmosphere, ground, woods, grain } from './environment'
 import { waterfront, yacht } from './waterfront'
 import { food, isFoodBuilding } from './food'
 import { estateBuilding, streetFurniture } from './poludnie'
-import { sedan } from './traffic'
+import { parkCar } from './car'
 
 // Subdivide long ways before draping them over the north bank.
 function roads(g: T.Group) {
@@ -144,7 +144,7 @@ function neighborhoods(scene: T.Scene) {
     }
   }
 }
-function parkedCars(g: T.Group) {
+function parkedCars() {
   for (const origin of [
     [-183, -201],
     [-58, -159],
@@ -154,8 +154,7 @@ function parkedCars(g: T.Group) {
   ] as Point[]) {
     for (const i of [0, 1, 3, 4]) {
       const p = offset(origin, -0.33, i * 3, 0)
-      sedan(group(g, p, -0.33, land(p)), pick([0x497aa0, 0x9f312b, cream, 0x2d4558, 0x53615b]))
-      block(p, 1.83, 4.16, -0.33)
+      parkCar(p, -0.33, pick([0x497aa0, 0x9f312b, cream, 0x2d4558, 0x53615b]))
     }
   }
 }
@@ -166,7 +165,7 @@ export function world(scene: T.Scene) {
   ground(staticWorld)
   roads(staticWorld)
   const updateTown = neighborhoods(scene)
-  parkedCars(staticWorld)
+  parkedCars()
   waterfront(staticWorld)
   food(staticWorld)
   streetFurniture(staticWorld)

@@ -1,4 +1,5 @@
 import { clips } from './voices'
+import { carSound } from './carSound'
 import { scooterSound } from './scooterSound'
 import { churchBells } from './bells'
 
@@ -6,6 +7,7 @@ export function gameAudio(button: HTMLElement) {
   let enabled = true
   let ctx: AudioContext | undefined
   let motor: ReturnType<typeof scooterSound> | undefined
+  let engine: ReturnType<typeof carSound> | undefined
   let bells: ReturnType<typeof churchBells> | undefined
   const pings = new Set<OscillatorNode>()
   const audible = () => enabled && !document.hidden
@@ -52,6 +54,16 @@ export function gameAudio(button: HTMLElement) {
     if (!ctx || !audible()) return
     if (speed) motor ??= scooterSound(ctx)
     motor?.(speed, throttle, airborne, decking)
+  }
+
+  // Every frame at the wheel; rpm 0 switches the engine off.
+  function car(rpm: number, load: number, speed: number) {
+    if (!ctx || !audible()) return
+    if (rpm) engine ??= carSound(ctx)
+    engine?.(rpm, load, speed)
+  }
+  function thud(strength: number) {
+    if (ctx && audible()) engine?.thud(strength)
   }
 
   // Ambient: call every frame with the player's distance to the church.
@@ -126,6 +138,7 @@ export function gameAudio(button: HTMLElement) {
   function silence() {
     stopSpeech()
     motor?.(0, false, false)
+    engine?.(0, 0, 0)
     bells?.update(1e9, false)
     for (const tone of pings) tone.stop()
     pings.clear()
@@ -141,5 +154,5 @@ export function gameAudio(button: HTMLElement) {
     unlock()
     ping(730, 0.4)
   }
-  return { ping, drive, speak, silence, stopSpeech, ring, peal }
+  return { ping, drive, car, thud, speak, silence, stopSpeech, ring, peal }
 }

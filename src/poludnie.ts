@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { beam, box, cream, dark, group, mesh, rod, sign, surface } from './art'
+import { parkCar } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import {
   angle,
@@ -205,9 +206,8 @@ export function estateBuilding(g: T.Group, b: Building) {
   return true
 }
 
-function car(g: T.Group, p: Point, yaw: number, i: number) {
-  const t = group(g, p, yaw, land(p))
-  const c = [0x932e29, 0x354555, 0xc5c4b6, 0x3d4e3b, 0x7f888a, 0x253967][i % 6]
+// Estate hatchback; car.ts instances the parked ones and lets the player drive them.
+function estateCar(t: T.Object3D, c: number) {
   box(t, c, 0, 0.626, 0, 1.78, 0.649, 4.26)
   box(t, 0x384656, 0, 1.177, 0.166, 1.57, 0.481, 2)
   box(t, 0x495761, 0, 1.17, -1.062, 1.56, 0.74, 0.057).rotation.x = 0.855
@@ -233,7 +233,9 @@ function car(g: T.Group, p: Point, yaw: number, i: number) {
       rod(t, 0x383937, j * 0.962, 0.342, s * 1.37, 0.084, 0.019).rotation.z = Math.PI / 2
     }
   }
-  block(p, 1.84, 4.25, yaw)
+}
+function car(_: T.Group, p: Point, yaw: number, i: number) {
+  parkCar(p, yaw, [0x932e29, 0x354555, 0xc5c4b6, 0x3d4e3b, 0x7f888a, 0x253967][i % 6], estateCar)
 }
 
 function parking(g: T.Group) {
