@@ -386,12 +386,11 @@ function init() {
     keys.delete('KeyS')
     keys.delete('KeyD')
     keys.delete('ShiftLeft')
-    if (len < 10) return
-    const deg = (Math.atan2(dy, dx) * 180) / Math.PI
-    if (deg > -112.5 && deg < -22.5) keys.add('KeyW')
-    if (deg > 67.5 || deg < -157.5) keys.add('KeyA')
-    if (deg > 22.5 && deg < 112.5) keys.add('KeyS')
-    if (deg > -67.5 && deg < 67.5) keys.add('KeyD')
+    const dead = 10
+    if (dy < -dead) keys.add('KeyW')
+    if (dy > dead) keys.add('KeyS')
+    if (dx < -dead) keys.add('KeyA')
+    if (dx > dead) keys.add('KeyD')
     if (len > max * 0.72) keys.add('ShiftLeft')
   }
   stick.addEventListener('pointerdown', (e) => {
