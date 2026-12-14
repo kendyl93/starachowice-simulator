@@ -105,6 +105,10 @@ const chat = [
   'Kaczki dziś jakieś głodne. Nie ma pan bułki?',
   'Ładnie tu teraz wyremontowali, prawda?',
   'Kiedyś tu same łąki były, a teraz proszę, port!',
+  'Do roboty lecę. W strefie na szóstą trzeba być.',
+  'Wnuk po technikum od razu robotę w fabryce MAN dostał!',
+  'Zięć w Gerdzie pracuje, przy drzwiach. Roboty mają pełne ręce.',
+  'Mój ojciec trzydzieści lat w Starze przepracował. Dobre to były ciężarówki.',
 ]
 const scooterChat = [
   'Tylko ostrożnie na tej hulajnodze!',

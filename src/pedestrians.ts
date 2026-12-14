@@ -104,6 +104,45 @@ const exchanges = [
     'Najwyższy czas. Zimą to w kuchni szron na oknie.',
     'Byle przed zimą skończyli, a nie w grudniu z rusztowaniami.',
   ],
+  // Work in town: who employs whom, from the Star truck works to today's plants.
+  [
+    'Za Stara to pół miasta w fabryce robiło.',
+    'Ponad dwadzieścia tysięcy ludzi! Rano autobusy pełne robotników.',
+    'A teraz w tej fabryce autobusy robią, zamiast ciężarówek.',
+    'Świat się kręci. Byle robota była.',
+  ],
+  [
+    'Podobno w fabryce MAN szukają spawaczy.',
+    'Mój zięć już złożył papiery. Szkielety autobusów by spawał.',
+    'To niech się trzyma. Blisko domu, nie trzeba nigdzie jeździć.',
+  ],
+  [
+    'W telewizji mówili, że nasze elektryczne autobusy jeżdżą po całej Europie.',
+    'A jak! Prosto z fabryki MAN w Starachowicach.',
+    'I pomyśleć, że kiedyś stąd tylko Stary wyjeżdżały.',
+  ],
+  [
+    'Wnuczka skończyła studia i zostaje w Krakowie.',
+    'U mnie syn w Warszawie. Mówi, że tam więcej płacą.',
+    'Wszyscy młodzi wyjeżdżają. Tylko na święta pociągi pełne.',
+    'Ano. A my tu z kotem zostajemy.',
+  ],
+  [
+    'Na którą zmianę dziś idziesz?',
+    'Na drugą, od czternastej. Do strefy autobusem pojadę.',
+    'Dobrze, że miejskie autobusy teraz za darmo.',
+    'No, przynajmniej na bilet nie wydaję.',
+  ],
+  [
+    'Łazienkę remontuję. Płytki z Cerradu, prosto z Radomskiej.',
+    'Swoje, starachowickie! A wannę skąd?',
+    'Z Cersanitu. Też od nas, to po co daleko szukać.',
+  ],
+  [
+    'Córka dostała pracę w szpitalu, na pielęgniarkę.',
+    'O, gratulacje! Pielęgniarki zawsze potrzebne.',
+    'Tylko te nocne dyżury… Ale ona to lubi.',
+  ],
 ]
 
 const MAX = 16,
