@@ -55,11 +55,7 @@ export function fleet(parent: T.Object3D, model: Model, max: number, roughness =
   const body = new T.InstancedMesh(paint, new T.MeshStandardMaterial({ flatShading: true, roughness }), max)
   const trim = new T.InstancedMesh(
     rest,
-    new T.MeshStandardMaterial({
-      vertexColors: true,
-      flatShading: true,
-      roughness: 0.94,
-    }),
+    new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.94 }),
     max,
   )
   for (const m of [body, trim]) {
@@ -84,31 +80,13 @@ const limits: Record<string, number> = {
 type Edge = { to: number; lane: number; limit: number }
 // Shared by AI cars and the player's cars, driven or left in the street. Half length and
 // width default to a car's.
-export type Pose = {
-  x: number
-  z: number
-  yaw: number
-  speed: number
-  len?: number
-  wid?: number
-}
+export type Pose = { x: number; z: number; yaw: number; speed: number; len?: number; wid?: number }
 // A ZEC line run: lane points right of the OSM route, their arc lengths, and where it stops.
-type Run = {
-  ref: string
-  to: string
-  pts: Point[]
-  acc: number[]
-  stops: number[]
-  then: Run[]
-}
-type Bus = {
-  run: Run
-  model: number
-  next: number
-  dwell: number
-  look: T.Object3D
-}
+type Run = { ref: string; to: string; pts: Point[]; acc: number[]; stops: number[]; then: Run[] }
+type Bus = { run: Run; model: number; next: number; dwell: number; look: T.Object3D }
 type Car = Pose & {
+  id: number
+  paint: number
   len: number
   wid: number
   bus?: Bus
@@ -128,7 +106,22 @@ const colors = [
   0x497aa0, 0x9f312b, 0xe8e2cf, 0x2d4558, 0x53615b, 0x932e29, 0xc5c4b6, 0x3d4e3b, 0x7f888a, 0x253967,
   0xb98a3c,
 ]
+// What the world keeper sends 10 times a second, rounded. `kind` is 0 for a car, then 1 + the bus
+// model; `look` is the car's colour, or the bus's run in `lines.json`.
+export type CarRow = [
+  id: number,
+  x: number,
+  z: number,
+  yaw: number,
+  speed: number,
+  kind: number,
+  look: number,
+]
+const round = (n: number, places = 2) => Math.round(n * 10 ** places) / 10 ** places
+// MAX cars around each player and FLEET in all; BUSES buses around each player and COACHES in all.
 const MAX = 22,
+  FLEET = 48,
+  COACHES = 6,
   RADIUS = 230,
   HALF_W = 0.92,
   HALF_L = 2.12,
@@ -201,14 +194,7 @@ function runs(): Run[] {
       const k = Math.max(0, centre.findIndex((c) => c > s) - 1)
       return acc[k] + ((s - centre[k]) / (centre[k + 1] - centre[k] || 1)) * (acc[k + 1] - acc[k])
     }
-    return {
-      ref,
-      to,
-      pts,
-      acc,
-      stops: stops.map((stop) => lane(stop.s) + DOOR),
-      then: [] as Run[],
-    }
+    return { ref, to, pts, acc, stops: stops.map((stop) => lane(stop.s) + DOOR), then: [] as Run[] }
   })
   // A run that ends where another starts carries on into it, same line first.
   for (const r of all) {
@@ -223,16 +209,17 @@ export function traffic(scene: T.Scene) {
   const edges = nodes.flatMap((n, from) => n.next.map((e) => ({ from, ...e })))
   console.info(`Traffic: ${streets} streets, ${edges.length / 2} edges, ${nodes.length} nodes`)
 
-  const [body, trim] = fleet(scene, sedan, MAX)
+  const [body, trim] = fleet(scene, sedan, FLEET)
   body.frustumCulled = trim.frustumCulled = false
   const routes = runs()
   const coaches = [electricBus, dieselBus].map((model) => {
-    const pair = fleet(scene, model, BUSES)
+    const pair = fleet(scene, model, COACHES)
     for (const m of pair) m.frustumCulled = false
     return pair
   })
 
   const cars: Car[] = []
+  let made = 0
   const hit = (c: Pose, [x, z]: Point, r: number) => {
     const dx = x - c.x,
       dz = z - c.z,
@@ -314,10 +301,7 @@ export function traffic(scene: T.Scene) {
     const dx = bx - ax,
       dz = bz - az
     const t = Math.max(0, ((c.x - ax) * dx + (c.z - az) * dz) / (dx * dx + dz * dz || 1))
-    return {
-      t,
-      d: Math.hypot(c.x - ax - Math.min(1, t) * dx, c.z - az - Math.min(1, t) * dz),
-    }
+    return { t, d: Math.hypot(c.x - ax - Math.min(1, t) * dx, c.z - az - Math.min(1, t) * dz) }
   }
   // Move on once past the segment or nearer the next one, so tight turns can't orbit.
   function project(c: Car) {
@@ -350,7 +334,10 @@ export function traffic(scene: T.Scene) {
       yaw = angle(a, b)
     const start = offset(a, yaw, e.lane, 0),
       [x, z] = offset(start, yaw, 0, distance(a, b) * t)
+    const paint = Math.floor(Math.random() * colors.length)
     const c: Car = {
+      id: made++,
+      paint,
       x,
       z,
       yaw,
@@ -363,7 +350,7 @@ export function traffic(scene: T.Scene) {
       i: 0,
       wait: 0,
       ghost: 0,
-      color: new T.Color(colors[Math.floor(Math.random() * colors.length)]),
+      color: new T.Color(colors[paint]),
       inside: false,
       len: HALF_L,
       wid: HALF_W,
@@ -385,6 +372,8 @@ export function traffic(scene: T.Scene) {
   function spawnBus(run: Run, j: number) {
     const model = Math.random() < 0.7 ? 0 : 1
     const c: Car = {
+      id: made++,
+      paint: 0,
       x: run.pts[j][0],
       z: run.pts[j][1],
       yaw: angle(run.pts[j], run.pts[j + 1]),
@@ -430,6 +419,7 @@ export function traffic(scene: T.Scene) {
   let last = 0,
     census = 0,
     fill = true,
+    kept = true,
     seen: Point = [0, 0]
   const pose = new T.Object3D()
   pose.rotation.order = 'YXZ'
@@ -438,33 +428,62 @@ export function traffic(scene: T.Scene) {
   const near = (p: Point, r: number) =>
     [...cars, ...mine].some((c) => Math.abs(c.speed) > 0.8 && Math.hypot(c.x - p[0], c.z - p[1]) < r)
   const blocks = (p: Point, r: number) => [...cars, ...mine].some((c) => hit(c, p, r))
-  const update = (t: number, player: Point, scooter: Point, walkers: Point[] = [], yours: Pose[] = []) => {
+  // `centres` are the players the fleet is kept around, this window's first. `obstacles` are people
+  // and scooters with their radius, `yours` every player's car. `keep` is false while another
+  // window is the world keeper: then `follow` moves the cars and this only draws them.
+  const update = (
+    t: number,
+    centres: Point[],
+    obstacles: [Point, number][],
+    walkers: Point[] = [],
+    yours: Pose[] = [],
+    keep = true,
+  ) => {
     mine = yours
     const dt = Math.min(0.1, Math.max(0, t - last))
     last = t
+    const player = centres[0],
+      away = (p: Point) => Math.min(...centres.map((q) => distance(p, q)))
     if (distance(player, seen) > 60) fill = true
     seen = player
-    // Keep the fleet in a ring around the player, scaled to the street length there.
+    if (keep && !kept) for (let i = cars.length - 1; i >= 0; i--) if (!settle(cars[i])) drop(i)
+    kept = keep
+    if (keep) simulate(t, dt, centres, obstacles, walkers, away)
+    else for (const c of cars) c.inside = hit(c, player, 0.3)
+    draw()
+  }
+  function drop(i: number) {
+    cars[i].bus?.look.removeFromParent()
+    cars.splice(i, 1)
+  }
+  function simulate(
+    t: number,
+    dt: number,
+    centres: Point[],
+    obstacles: [Point, number][],
+    walkers: Point[],
+    away: (p: Point) => number,
+  ) {
+    const player = centres[0]
+    // Keep the fleet in a ring around every player, scaled to the street length there.
     if (t - census > 0.5 || fill) {
       census = t
-      const near = edges.filter((e) => distance(nodes[e.from].p, player) < RADIUS)
+      const near = edges.filter((e) => away(nodes[e.from].p) < RADIUS)
       const length = near.reduce((sum, e) => sum + distance(nodes[e.from].p, nodes[e.to].p), 0) / 2
-      const want = Math.min(MAX, Math.round(length / 45))
+      const want = Math.min(MAX * centres.length, FLEET, Math.round(length / 45)),
+        buses = Math.min(BUSES * centres.length, COACHES)
       for (let i = cars.length - 1; i >= 0; i--) {
-        const d = distance([cars[i].x, cars[i].z], player),
+        const d = away([cars[i].x, cars[i].z]),
           bus = cars[i].bus
         // A bus at the end of a line with nowhere to go leaves once out of sight.
         const parked = bus && !bus.run.then.length && cars[i].i >= bus.run.pts.length - 3 && d > 70
-        if (d > RADIUS + 40 || parked) {
-          bus?.look.removeFromParent()
-          cars.splice(i, 1)
-        }
+        if (d > RADIUS + 40 || parked) drop(i)
       }
-      const served = routes.filter((r) => r.pts.some((p) => distance(p, player) < RADIUS))
-      for (let tries = 0; tries < 10 && cars.filter((c) => c.bus).length < BUSES && served.length; tries++) {
+      const served = routes.filter((r) => r.pts.some((p) => away(p) < RADIUS))
+      for (let tries = 0; tries < 10 && cars.filter((c) => c.bus).length < buses && served.length; tries++) {
         const run = served[Math.floor(Math.random() * served.length)],
           j = Math.floor(Math.random() * (run.pts.length - 2))
-        const d = distance(run.pts[j], player)
+        const d = away(run.pts[j])
         if (d < (fill ? 30 : 130) || d > RADIUS) continue
         if (cars.some((c) => distance([c.x, c.z], run.pts[j]) < 20)) continue
         spawnBus(run, j)
@@ -475,7 +494,7 @@ export function traffic(scene: T.Scene) {
         const a = nodes[e.from].p,
           b = nodes[e.to].p
         const p: Point = [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f]
-        const d = distance(p, player)
+        const d = away(p)
         if (d < (fill ? 30 : 130) || d > RADIUS) continue
         if (cars.some((c) => distance([c.x, c.z], p) < 14)) continue
         spawn(e, f)
@@ -488,10 +507,7 @@ export function traffic(scene: T.Scene) {
       // Gap to whatever is in the lane ahead: the player, the scooter, a pedestrian or another car.
       let gap = 40,
         blocker: Car | undefined
-      for (const [q, r] of [[player, 0.45], [scooter, 0.7], ...walkers.map((w) => [w, 0.35])] as [
-        Point,
-        number,
-      ][]) {
+      for (const [q, r] of [...obstacles, ...walkers.map((w): [Point, number] => [w, 0.35])]) {
         const dx = q[0] - c.x,
           dz = q[1] - c.z
         const along = -dx * s - dz * k
@@ -546,7 +562,7 @@ export function traffic(scene: T.Scene) {
         c.ghost <= 0 ? cars.find((o) => o !== c && bump(c, o) && !bump({ x, z, yaw }, o)) : undefined
       const walker = walkers.some((w) => !pinned.includes(w) && hit(c, w, 0.35))
       const theirs = mine.some((o) => bump(c, o) && !bump({ x, z, yaw }, o))
-      if (into || walker || theirs || hit(c, player, 0.4) || hit(c, scooter, 0.7)) {
+      if (into || walker || theirs || obstacles.some(([q, r]) => hit(c, q, r - 0.05))) {
         Object.assign(c, { x, z, yaw, speed: 0 })
         c.blocker = into ?? c.blocker
       }
@@ -555,13 +571,16 @@ export function traffic(scene: T.Scene) {
       c.wait = c.blocker && c.speed < 0.2 ? c.wait + dt : 0
       let o = c.blocker,
         first = true
-      for (let n = 0; o && o !== c && n < MAX; n++, o = o.blocker) first &&= cars.indexOf(o) > cars.indexOf(c)
+      for (let n = 0; o && o !== c && n < FLEET; n++, o = o.blocker)
+        first &&= cars.indexOf(o) > cars.indexOf(c)
       if (o === c && first && c.wait > 3) c.ghost = 2.5
       c.ghost = Math.max(0, c.ghost - dt)
       c.inside = hit(c, player, 0.3)
       c.lean = T.MathUtils.damp(c.lean, dt ? (c.speed - before) / dt : 0, 4, dt)
       extend(c)
     }
+  }
+  function draw() {
     const counts = [0, 0, 0]
     for (const c of cars) {
       const axle = c.len * 0.64,
@@ -576,6 +595,7 @@ export function traffic(scene: T.Scene) {
       const kind = c.bus ? c.bus.model + 1 : 0,
         [paint, rest] = kind ? coaches[kind - 1] : [body, trim],
         i = counts[kind]++
+      if (i >= (kind ? COACHES : FLEET)) continue
       paint.setMatrixAt(i, pose.matrix)
       rest.setMatrixAt(i, pose.matrix)
       paint.setColorAt(i, c.color)
@@ -597,5 +617,104 @@ export function traffic(scene: T.Scene) {
       .filter(([d]) => d < 220)
       .sort((a, b) => a[0] - b[0])
       .map(([, c]) => c)
-  return Object.assign(update, { near, blocks, nearby })
+
+  // The keeper's side of the network: every car and bus, rounded.
+  const snapshot = (): CarRow[] =>
+    cars.map((c) => [
+      c.id,
+      round(c.x),
+      round(c.z),
+      round(c.yaw, 3),
+      round(c.speed, 1),
+      c.bus ? c.bus.model + 1 : 0,
+      c.bus ? routes.indexOf(c.bus.run) : c.paint,
+    ])
+  // Everyone else's side: put the cars where the keeper has them, adding and removing to match.
+  function follow(rows: CarRow[], dt: number) {
+    const ids = new Set(rows.map((r) => r[0]))
+    for (let i = cars.length - 1; i >= 0; i--) if (!ids.has(cars[i].id)) drop(i)
+    for (const [id, x, z, yaw, speed, kind, look] of rows) {
+      let c = cars.find((c) => c.id === id)
+      const run = kind ? routes[look] : undefined
+      if (kind && !run) continue
+      if (!c || (c.bus ? c.bus.model + 1 : 0) !== kind) {
+        if (c) drop(cars.indexOf(c))
+        c = {
+          id,
+          paint: kind ? 0 : look,
+          x,
+          z,
+          yaw,
+          speed,
+          lean: 0,
+          prev: -1,
+          cur: -1,
+          pts: [],
+          lim: [],
+          i: 0,
+          wait: 0,
+          ghost: 0,
+          color: new T.Color(kind ? paints[kind - 1] : colors[look % colors.length]),
+          inside: false,
+          len: kind ? LENGTH / 2 : HALF_L,
+          wid: kind ? WIDTH / 2 : HALF_W,
+          bus: run && { run, model: kind - 1, next: 0, dwell: 0, look: sign(run) },
+        }
+        cars.push(c)
+        made = Math.max(made, id + 1)
+      }
+      if (c.bus && run && c.bus.run !== run) {
+        c.bus.look.removeFromParent()
+        c.bus.run = run
+        c.bus.look = sign(run)
+      }
+      c.lean = T.MathUtils.damp(c.lean, dt ? (speed - c.speed) / dt : 0, 4, dt)
+      Object.assign(c, { x, z, yaw, speed })
+    }
+  }
+  function sign(run: Run) {
+    const look = destination(run.ref, run.to)
+    scene.add(look)
+    return look
+  }
+  // A car taken over from the previous keeper: on the nearest lane heading its way, or the
+  // nearest point of its bus run. False if there is none, and the car is dropped.
+  function settle(c: Car) {
+    if (c.bus) {
+      const { run } = c.bus
+      let j = 0
+      run.pts.forEach(
+        (p, k) =>
+          k < run.pts.length - 1 && distance(p, [c.x, c.z]) < distance(run.pts[j], [c.x, c.z]) && (j = k),
+      )
+      board(c, run, j)
+      return true
+    }
+    let best: (typeof edges)[number] | undefined,
+      near = 6
+    for (const e of edges) {
+      const a = nodes[e.from].p,
+        b = nodes[e.to].p
+      if (Math.abs(wrap(angle(a, b) - c.yaw)) > 0.9) continue
+      const dx = b[0] - a[0],
+        dz = b[1] - a[1],
+        f = T.MathUtils.clamp(((c.x - a[0]) * dx + (c.z - a[1]) * dz) / (dx * dx + dz * dz || 1), 0, 1),
+        d = Math.hypot(c.x - a[0] - f * dx, c.z - a[1] - f * dz)
+      if (d < near) [best, near] = [e, d]
+    }
+    if (!best) return false
+    const a = nodes[best.from].p
+    Object.assign(c, {
+      prev: best.from,
+      cur: best.to,
+      pts: [offset(a, angle(a, nodes[best.to].p), best.lane, 0)],
+      lim: [best.limit],
+      i: 0,
+      wait: 0,
+      ghost: 0,
+    })
+    extend(c)
+    return true
+  }
+  return Object.assign(update, { near, blocks, nearby, snapshot, follow })
 }
