@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { beam, box, cream, dark, group, mesh, rod, sign, surface } from './art'
+import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
 import { parkCar } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import {
@@ -163,6 +163,75 @@ function church(g: T.Group, p: Path) {
   box(bell, roof, 0, 22, 0, 6, 0.54, 7).rotation.z = -0.32
 }
 
+// WAMED clinic, 1 Jana Pawła II: a two-storey cream block with a pitched slate
+// roof set back behind a low, rounded glass storefront bay (reception/pharmacy)
+// that wraps the street-facing corner.
+function wamed(g: T.Group, b: Building) {
+  const y = land(b.p[0]),
+    wall = 0xe6ddc7,
+    trim = 0x8d8370,
+    roof = 0x4b4846,
+    glass = 0x3b4650,
+    h = 6.35,
+    bayH = 3.5
+  surface(g, b.p, wall, y - 0.3, h + 0.3)
+  const edges = walls(b.p)
+  for (const { a, d, yaw } of edges) {
+    if (d < 1) continue
+    const curved = d < 3
+    const f = group(g, a, yaw, y)
+    const height = curved ? bayH : h
+    box(f, trim, d / 2, height - 0.26, 0.06, d, 0.52, 0.14)
+    box(f, 0xcfc6ad, d / 2, 0.09, 0.1, d, 0.18, 0.13)
+    if (curved) {
+      box(f, glass, d / 2, bayH * 0.46, 0.09, Math.max(0.1, d - 0.08), bayH * 0.82, 0.09)
+      continue
+    }
+    if (d < 2.2) continue
+    const bays = Math.max(1, Math.round(d / 2.7)),
+      span = d / bays
+    for (let j = 0; j < bays; j++) {
+      const x = (j + 0.5) * span,
+        wnd = Math.min(1.5, span - 0.6)
+      for (const row of [2.15, 4.8]) {
+        box(f, 0xefece2, x, row, 0.1, wnd + 0.17, 1.42, 0.08)
+        box(f, glass, x, row, 0.145, wnd, 1.26, 0.04)
+      }
+    }
+  }
+  // Bbox-aligned hip roof over the tall block, cantilevered forward so its
+  // eave overhangs the glass bay below (matches the Street View massing).
+  const { a: la, b: lb } = edges.reduce((p, e) => (e.d > p.d ? e : p))
+  const yaw = angle(la, lb)
+  const local = b.p.map(([x, z]) => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)])
+  const xs = local.map((p) => p[0]),
+    zs = local.map((p) => p[1])
+  const w = Math.max(...xs) - Math.min(...xs),
+    dd = Math.max(...zs) - Math.min(...zs)
+  const center = offset([0, 0], yaw, Math.min(...xs) + w / 2, -Math.min(...zs) - dd / 2)
+  const site = group(g, center, yaw, y + h)
+  for (const s of [-1, 1])
+    box(site, roof, s * w * 0.24, w * 0.118, 0, w * 0.56 + 0.3, 0.22, dd * 0.86).rotation.z = -s * 0.46
+  rod(site, 0x8d6e5a, w * 0.1, w * 0.236 + 1.1, dd * 0.1, 0.33, 2.2)
+  rod(site, 0x8d6e5a, -w * 0.15, w * 0.236 + 1.3, -dd * 0.15, 0.33, 2.6)
+  // Entrance steps and an "H" sign at the bay, plus the clinic/optician signage.
+  const entrance = edges.find((e) => e.d > 3 && e.d < 8)
+  if (entrance) {
+    const step = group(g, entrance.a, entrance.yaw, y)
+    for (let i = 0; i < 3; i++) box(step, 0xb3ac9c, entrance.d / 2, 0.1 + i * 0.16, 0.3 + i * 0.32, entrance.d * 0.7, 0.16, 0.34)
+    const plate = group(step, [entrance.d / 2, -0.95])
+    oval(plate, 0xb23126, 0, 1.3, 0, 0.5, 0.5, 0.12)
+    sign(plate, 'H', '#b23126', '#ffffff', 0.62, 0.62, 1.3, 0.13)
+  }
+  const bayEdges = edges.filter((e) => e.d > 0.8 && e.d < 2)
+  const bayEdge = bayEdges[bayEdges.length >> 1]
+  if (bayEdge) {
+    const label = group(g, bayEdge.a, bayEdge.yaw, y)
+    sign(label, 'WAMED', '#1b4332', '#f2efe3', 3.6, 0.95, bayH + 0.75, 0.16)
+    sign(label, 'SALON OPTYCZNY', '#17304a', '#e9e4d4', 3.2, 0.6, bayH - 0.1, 0.16)
+  }
+}
+
 function services(g: T.Group, b: Building) {
   const y = land(b.p[0]),
     school = b.kind === 'school'
@@ -198,7 +267,8 @@ function services(g: T.Group, b: Building) {
 
 export function estateBuilding(g: T.Group, b: Building) {
   if (localBuilding(g, b)) return true
-  if (b.kind === 'apartments') flats(g, b)
+  if (b.id === 233566339) wamed(g, b)
+  else if (b.kind === 'apartments') flats(g, b)
   else if (b.id === 254628443) church(g, b.p)
   else if (['school', 'retail', 'commercial', 'kindergarten'].includes(b.kind) || b.id === 213245897)
     services(g, b)
