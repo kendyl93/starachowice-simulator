@@ -145,10 +145,13 @@ export function solid(p: Point, r = 0.32) {
 export function boundary([x, z]: Point) {
   return x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom
 }
+// Moving obstacles such as traffic register a hit test here.
+export const movers: ((p: Point) => boolean)[] = []
 export function canMove(p: Point, previous?: number) {
   return (
     !boundary(p) &&
     !solid(p) &&
+    !movers.some((hit) => hit(p)) &&
     !inWater(p) &&
     (previous === undefined || Math.abs(elevation(p, previous) - previous) < 0.38)
   )
