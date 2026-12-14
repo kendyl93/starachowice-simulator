@@ -218,6 +218,21 @@ nav svg {
 [aria-pressed='false'] .on {
   display: none;
 }
+#audio.waiting {
+  animation: waiting 1.2s ease-in-out infinite alternate;
+}
+#audio.waiting .off {
+  display: inline;
+}
+#audio.waiting .on {
+  display: none;
+}
+@keyframes waiting {
+  to {
+    background: var(--gold);
+    color: #111;
+  }
+}
 #radar {
   position: absolute;
   bottom: var(--pad);

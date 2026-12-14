@@ -14,12 +14,13 @@ type Line = { bubble: HTMLElement; until: number; voiced: boolean; done: () => v
 // system voice, else text only). `say` resolves when the line is over, so
 // residents can take turns: `await say(a, '…'); await say(b, '…')`.
 export function speech(
-  audio: Pick<ReturnType<typeof gameAudio>, 'speak' | 'stopSpeech'>,
+  audio: Pick<ReturnType<typeof gameAudio>, 'speak' | 'place' | 'stopSpeech'>,
   layer: HTMLElement,
 ) {
   const lines = new Map<Speaker, Line>()
   const v = new T.Vector3()
-  let now = 0
+  let now = 0,
+    voicing: Speaker | undefined
   function end(who: Speaker) {
     const line = lines.get(who)
     if (!line) return
@@ -27,8 +28,16 @@ export function speech(
     line.bubble.remove()
     line.done()
   }
+  // Where a speaker is heard, -1 (left) … 1 (right) of the camera.
+  let view: T.Camera | undefined
+  function sideOf(who: Speaker) {
+    if (!view) return 0
+    v.set(who.pos[0], who.floor + 1.6, who.pos[1]).applyMatrix4(view.matrixWorldInverse)
+    return (0.85 * v.x) / Math.max(1.5, Math.hypot(v.x, v.z))
+  }
   function say(who: Speaker, text: string, volume = 0.9) {
     end(who)
+    const side = sideOf(who)
     const bubble = document.createElement('p')
     bubble.className = 'bubble'
     bubble.textContent = text
@@ -39,7 +48,8 @@ export function speech(
       const line: Line = { bubble, until: now + Math.min(9, 1.8 + text.length * 0.055), voiced: true, done }
       lines.set(who, line)
       const voice = who.voice ?? Math.max(0, people.indexOf(who as Resident))
-      void audio.speak(text, voice, volume, () => (line.voiced = false))
+      voicing = who
+      void audio.speak(text, voice, volume, () => (line.voiced = false), side)
     })
   }
   const speaking = (who?: Speaker) => (who ? lines.has(who) : lines.size > 0)
@@ -51,6 +61,8 @@ export function speech(
   // Per frame, with game time (pauses with the game) and the player's position.
   function update(t: number, camera: T.Camera, from: Point) {
     now = t
+    view = camera
+    if (voicing && lines.get(voicing)?.voiced) audio.place(sideOf(voicing))
     for (const [who, line] of lines) {
       if (t > line.until && (!line.voiced || t > line.until + 12)) {
         end(who)

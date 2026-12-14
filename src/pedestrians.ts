@@ -19,6 +19,7 @@ import {
   type Point,
 } from './geo'
 import type { Speaker, speech } from './speech'
+import { otherVoice } from './voices'
 import type { Pose, traffic } from './traffic'
 
 // Everyday small talk between residents, 2–4 lines, speakers alternating.
@@ -479,7 +480,7 @@ export function pedestrians(
     const w: Walker = {
       pos,
       floor: elevation(pos),
-      voice: Math.floor(Math.random() * 6),
+      voice: model.voice,
       model,
       yaw,
       pace,
@@ -576,7 +577,7 @@ export function pedestrians(
     a.chat = b
     partners.set(b, a)
     if ('model' in b) (b as Walker).chat = a
-    if (b.voice === a.voice) b.voice = (a.voice + 1) % 6
+    if (b.voice === a.voice) a.voice = otherVoice(a.voice)
     let k = Math.floor(Math.random() * exchanges.length)
     while (recent.includes(k)) k = Math.floor(Math.random() * exchanges.length)
     recent = [k, ...recent].slice(0, 5)
@@ -609,6 +610,7 @@ export function pedestrians(
         people.find(
           (r, i) =>
             i > 0 &&
+            !('shouts' in r) &&
             now > homes[i].free &&
             distance(homes[i].p, a.pos) < 3 &&
             Math.abs(r.floor - a.floor) < 1.5 &&
