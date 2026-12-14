@@ -593,3 +593,40 @@ kbd {
     display: none;
   }
 }
+.bubble {
+  position: absolute;
+  margin: 0;
+  width: max-content;
+  max-width: min(250px, 58vw);
+  transform: translate(-50%, calc(-100% - 44px));
+  padding: 6px 11px 7px;
+  border-radius: 12px;
+  background: var(--paper);
+  color: #1b1610;
+  font: 600 15px/1.25 Barlow, sans-serif;
+  text-align: center;
+  box-shadow: 0 3px 0 #0c0b09, 0 4px 12px #0007;
+  animation: bubble 0.18s ease-out;
+}
+.bubble::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  bottom: -7px;
+  margin-left: -7px;
+  border: 7px solid transparent;
+  border-bottom: 0;
+  border-top-color: var(--paper);
+}
+@keyframes bubble {
+  from {
+    opacity: 0;
+    scale: 0.85;
+  }
+}
+@media (max-width: 700px) {
+  .bubble {
+    font-size: 13px;
+    transform: translate(-50%, calc(-100% - 38px));
+  }
+}

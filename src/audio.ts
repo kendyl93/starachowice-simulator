@@ -1,14 +1,26 @@
 import { clips } from './voices'
 import { scooterSound } from './scooterSound'
+import { churchBells } from './bells'
 
 export function gameAudio(button: HTMLElement) {
   let enabled = true
   let ctx: AudioContext | undefined
   let motor: ReturnType<typeof scooterSound> | undefined
+  let bells: ReturnType<typeof churchBells> | undefined
   const pings = new Set<OscillatorNode>()
   const audible = () => enabled && !document.hidden
+  const synth = window.speechSynthesis
+  synth?.getVoices() // Local fallback for new lines that don't have a recording yet.
 
+  let primed = false
   function unlock() {
+    // iOS only lets speech start from a gesture; prime it so later resident lines can play.
+    if (!primed && audible() && window.SpeechSynthesisUtterance) {
+      primed = true
+      const hush = new SpeechSynthesisUtterance(' ')
+      hush.volume = 0
+      synth?.speak(hush)
+    }
     if (!audible() || ctx?.state === 'running' || !window.AudioContext) return
     try {
       ctx ??= new AudioContext()
@@ -42,11 +54,20 @@ export function gameAudio(button: HTMLElement) {
     motor?.(speed, throttle, airborne, decking)
   }
 
-  const synth = window.speechSynthesis
-  synth?.getVoices() // Local fallback for new lines that don't have a recording yet.
+  // Ambient: call every frame with the player's distance to the church.
+  function ring(metres: number) {
+    if (ctx?.state !== 'running') return
+    bells ??= churchBells(ctx)
+    bells.update(metres, audible())
+  }
+  function peal(seconds: number) {
+    if (ctx?.state === 'running' && audible()) bells?.peal(seconds)
+  }
+
   let utterance: SpeechSynthesisUtterance | undefined
   let recording: AudioBufferSourceNode | undefined
   let conversation = 0
+  let finished: (() => void) | undefined
   function stopSpeech() {
     conversation++
     if (utterance) {
@@ -55,36 +76,49 @@ export function gameAudio(button: HTMLElement) {
     }
     recording?.stop()
     recording = undefined
+    const done = finished
+    finished = undefined
+    done?.()
   }
 
-  async function speak(text: string, speaker: number) {
+  // One voice at a time: a new line cuts the previous one. `done` runs once,
+  // when the line ends, is cut, or can't be voiced at all.
+  async function speak(text: string, speaker: number, volume = 1, done?: () => void) {
     stopSpeech()
-    if (!audible()) return
     const id = conversation
+    finished = done
+    const end = () => {
+      if (id !== conversation) return
+      utterance = recording = finished = undefined
+      done?.()
+    }
+    if (!audible()) return end()
     const clip = clips[text]
     if (ctx && clip) {
       const data = Uint8Array.from(atob(clip), (c) => c.charCodeAt(0))
       const buffer = await ctx.decodeAudioData(data.buffer).catch(() => null)
       // The player may already have closed the dialog during decoding.
-      if (id !== conversation || !audible()) return
+      if (id !== conversation) return
+      if (!audible()) return end()
       if (buffer) {
+        const gain = ctx.createGain()
+        gain.gain.value = volume
         recording = ctx.createBufferSource()
         recording.buffer = buffer
-        recording.connect(ctx.destination)
+        recording.connect(gain).connect(ctx.destination)
+        recording.onended = end
         recording.start()
         return
       }
     }
     const voices = synth?.getVoices().filter((v) => v.localService && /^pl(?:[-_]|$)/i.test(v.lang))
-    if (!voices?.length || !window.SpeechSynthesisUtterance) return
+    if (!voices?.length || !window.SpeechSynthesisUtterance) return end()
     const line = new SpeechSynthesisUtterance(text)
     line.voice = voices[speaker % voices.length]
     line.lang = line.voice.lang
     line.pitch = 1.08 - (speaker % 3) * 0.08
-    const clear = () => {
-      if (utterance === line) utterance = undefined
-    }
-    line.onend = line.onerror = clear
+    line.volume = volume
+    line.onend = line.onerror = end
     utterance = line
     synth.speak(line)
   }
@@ -92,6 +126,7 @@ export function gameAudio(button: HTMLElement) {
   function silence() {
     stopSpeech()
     motor?.(0, false, false)
+    bells?.update(1e9, false)
     for (const tone of pings) tone.stop()
     pings.clear()
   }
@@ -106,5 +141,5 @@ export function gameAudio(button: HTMLElement) {
     unlock()
     ping(730, 0.4)
   }
-  return { ping, drive, speak, silence, stopSpeech }
+  return { ping, drive, speak, silence, stopSpeech, ring, peal }
 }

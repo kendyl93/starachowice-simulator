@@ -3,6 +3,7 @@ import * as T from 'three'
 import { character, people, scooter } from './actors'
 import { group } from './art'
 import { gameAudio } from './audio'
+import { belfry } from './bells'
 import { sunlight } from './environment'
 import {
   angle,
@@ -25,6 +26,7 @@ import {
   type Point,
 } from './geo'
 import { destinations, radar } from './radar'
+import { passersby, speech } from './speech'
 import { world } from './world'
 
 const el = (id: string) => document.getElementById(id)!
@@ -33,6 +35,8 @@ const overlay = el('overlay')
 const atlas = el('atlas')
 const keys = new Set<string>()
 const audio = gameAudio(el('audio'))
+const chatter = speech(audio, el('markers'))
+const remarks = passersby(chatter)
 
 function init() {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
@@ -146,6 +150,7 @@ function init() {
     accept?: () => void,
     back = 'Wróć',
   ) {
+    chatter.hush()
     audio.drive(0)
     keys.clear()
     dragging = false
@@ -468,7 +473,9 @@ function init() {
     stride = T.MathUtils.damp(stride, height ? 0.55 : travelled ? Math.sin(step) : 0, 22, dt)
     // A wheel against a wall shouldn't sound like it's still doing 50 km/h.
     audio.drive(riding && dt > 0 ? travelled / dt : 0, z !== 0, height > 0, riding && woodenDeck(position))
+    audio.ring(distance(position, belfry))
     race()
+    remarks(elapsed, position, floor, riding, (i) => i === 0 && racing())
   }
   function renderScene() {
     const [x, z] = position
@@ -513,6 +520,7 @@ function init() {
           (i === 0 ? stage === ready || distance(position, p) < 12 : distance(position, p) < 10),
       )
     })
+    chatter.update(elapsed, camera, position)
     checkpoint.visible = racing()
     targetMarker.hidden = !racing()
     if (racing()) {
@@ -532,7 +540,8 @@ function init() {
     m.style.left = (1 + v.x) * 50 + '%'
     m.style.top = `calc(${(1 - v.y) * 50}% + ${Math.sin(elapsed * 2.4) * 3}px)`
   }
-  let lastMap = -1
+  let lastMap = -1,
+    lastQuarter = -1
   let previousDistrict = ''
   function hud() {
     const area = district(position)
@@ -552,6 +561,10 @@ function init() {
       drawMap(position, yaw, goal(), stage)
       lastMap = elapsed
       const minutes = 16 * 60 + ((90 + Math.floor(elapsed / 10)) % 180)
+      // MBNP bells: a short peal every quarter, a long one on the hour.
+      const quarter = Math.floor(minutes / 15)
+      if (lastQuarter >= 0 && quarter !== lastQuarter) audio.peal(minutes % 60 ? 9 : 26)
+      lastQuarter = quarter
       el('metres').textContent = `${Math.floor(metres).toString().padStart(5, '0')} m`
       el('energy').firstElementChild!.setAttribute('style', `transform:scaleX(${energy})`)
       el('mode').classList.toggle('riding', riding)
