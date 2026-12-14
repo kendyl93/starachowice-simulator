@@ -6,6 +6,7 @@ import { waterfront, yacht } from './waterfront'
 import { food, isFoodBuilding } from './food'
 import { estateBuilding, streetFurniture } from './poludnie'
 import { parkCar } from './car'
+import { carKinds } from './traffic'
 
 // Subdivide long ways before draping them over the north bank.
 function roads(g: T.Group) {
@@ -154,7 +155,7 @@ function parkedCars() {
   ] as Point[]) {
     for (const i of [0, 1, 3, 4]) {
       const p = offset(origin, -0.33, i * 3, 0)
-      parkCar(p, -0.33, pick([0x497aa0, 0x9f312b, cream, 0x2d4558, 0x53615b]))
+      parkCar(p, -0.33, pick([0x497aa0, 0x9f312b, cream, 0x2d4558, 0x53615b]), pick(carKinds).model)
     }
   }
 }

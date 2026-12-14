@@ -5,7 +5,7 @@ import { distance, type Point } from './geo'
 import type { multiplayer } from './multiplayer'
 import { annoyed, exchanges, type Body, type HomeRow, type pedestrians, type WalkerRow } from './pedestrians'
 import { chat, scooterChat, type Speaker, type speech } from './speech'
-import type { CarRow, Pose, traffic } from './traffic'
+import { KIND_COUNT, type CarRow, type Pose, type traffic } from './traffic'
 
 // The shared town. In multiplayer one window, the world keeper (picked in multiplayer.ts), runs
 // pedestrians, traffic and their small talk around every player and sends a snapshot of them
@@ -110,7 +110,7 @@ export function town(
     if (buffer.length && t <= buffer.at(-1)!.t) return
     const w = rows<WalkerRow>(m.w, 6, 8).filter((r) => Number.isInteger(r[0]) && r[0] >= 0 && r[0] < MAX_ID)
     const h = rows<HomeRow>(m.h, 5, 7).filter((r) => r[0] >= 1 && r[0] < people.length)
-    const c = rows<CarRow>(m.c, 7, 7).filter((r) => [0, 1, 2].includes(r[5]))
+    const c = rows<CarRow>(m.c, 7, 7).filter((r) => Number.isInteger(r[5]) && r[5] >= 0 && r[5] < KIND_COUNT)
     buffer.push({
       t,
       w: new Map(w.map((r) => [r[0], r])),

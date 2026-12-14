@@ -29,6 +29,73 @@ export function sedan(g: T.Object3D, c: number) {
     for (const z of [-1.36, 1.36]) rod(g, dark, s * 0.857, 0.35, z, 0.35, 0.18).rotation.z = Math.PI / 2
   }
 }
+// A crew-cab pickup: one continuous beltline, a raked windshield, open bed behind.
+export function pickup(g: T.Object3D, c: number) {
+  const glass = 0x2b3744
+  box(g, c, 0, 0.62, 0.3, 1.92, 0.56, 4.7)
+  box(g, c, 0, 0.8, -1.8, 1.86, 0.3, 1.05)
+  box(g, c, 0, 1.03, -0.98, 1.72, 0.26, 1.6)
+  box(g, glass, 0, 1.22, -1.38, 1.5, 0.42, 0.06).rotation.x = 0.8
+  box(g, c, 0, 1.58, -0.98, 1.7, 0.1, 1.6)
+  box(g, glass, 0, 1.24, -0.12, 1.46, 0.32, 0.06).rotation.x = -0.65
+  box(g, 0x11151b, 0, 1.0, 2.6, 1.9, 0.5, 0.06)
+  for (const s of [-1, 1]) {
+    box(g, c, s * 0.78, 1.34, -1.58, 0.1, 0.3, 0.1)
+    box(g, dark, s * 0.75, 1.3, -1.1, 0.14, 0.08, 0.3)
+    box(g, cream, s * 0.58, 0.6, -2.26, 0.44, 0.15, 0.04)
+    box(g, 0xed472f, s * 0.58, 0.6, 2.63, 0.44, 0.16, 0.04)
+    box(g, 0x11151b, s * 0.98, 0.37, 0.3, 0.07, 0.08, 4.3)
+    for (const z of [-1.36, 1.36]) {
+      rod(g, dark, s * 0.95, 0.42, z, 0.42, 0.22).rotation.z = Math.PI / 2
+      rod(g, 0x2c2c2c, s * 0.99, 0.42, z, 0.25, 0.03).rotation.z = Math.PI / 2
+      rod(g, 0x9a9890, s * 1.03, 0.42, z, 0.08, 0.03).rotation.z = Math.PI / 2
+    }
+  }
+}
+// A short, rounded city hatchback with a steep, one-box greenhouse.
+export function cityCar(g: T.Object3D, c: number) {
+  const glass = 0x344653
+  box(g, c, 0, 0.58, 0, 1.62, 0.58, 3.2)
+  box(g, c, 0, 0.78, -1.45, 1.56, 0.26, 0.5)
+  box(g, glass, 0, 1.08, -1.08, 1.4, 0.5, 0.06).rotation.x = 0.68
+  box(g, c, 0, 1.33, -0.5, 1.46, 0.1, 1.0)
+  box(g, glass, 0, 1.06, 0.26, 1.42, 0.5, 0.06).rotation.x = -0.72
+  box(g, glass, 0, 0.78, 1.46, 1.3, 0.3, 0.3).rotation.x = -0.95
+  for (const s of [-1, 1]) {
+    box(g, c, s * 0.68, 1.12, -1.18, 0.08, 0.22, 0.08)
+    box(g, 0x11151b, s * 0.82, 0.86, -0.5, 0.03, 0.26, 0.95)
+    box(g, cream, s * 0.5, 0.64, -1.62, 0.36, 0.14, 0.04)
+    box(g, 0xed472f, s * 0.5, 0.64, 1.6, 0.36, 0.14, 0.04)
+    for (const z of [-0.95, 0.95]) {
+      rod(g, dark, s * 0.78, 0.34, z, 0.34, 0.18).rotation.z = Math.PI / 2
+      rod(g, 0x2c2c2c, s * 0.82, 0.34, z, 0.19, 0.03).rotation.z = Math.PI / 2
+      rod(g, 0x9a9890, s * 0.85, 0.34, z, 0.06, 0.03).rotation.z = Math.PI / 2
+    }
+  }
+}
+// A low, wide coupe: a long raked windshield and a tapering fastback roofline.
+export function sportsCar(g: T.Object3D, c: number) {
+  const glass = 0x14181d
+  box(g, c, 0, 0.46, 0, 1.88, 0.42, 4.3)
+  box(g, c, 0, 0.6, -1.5, 1.8, 0.2, 1.2)
+  box(g, c, 0, 0.78, -0.3, 1.7, 0.2, 2.2)
+  box(g, glass, 0, 0.9, -1.08, 1.3, 0.3, 0.06).rotation.x = 0.98
+  box(g, c, 0, 1.03, -0.7, 1.58, 0.08, 0.95)
+  box(g, glass, 0, 0.94, 0.25, 1.28, 0.34, 0.06).rotation.x = -0.5
+  box(g, c, 0, 0.72, 1.55, 1.86, 0.14, 1.1)
+  box(g, dark, 0, 0.78, 2.12, 1.4, 0.05, 0.1)
+  for (const s of [-1, 1]) {
+    box(g, c, s * 0.7, 0.98, -1.28, 0.07, 0.18, 0.07)
+    box(g, 0x11151b, s * 0.98, 0.26, 0.1, 0.06, 0.07, 3.6)
+    box(g, cream, s * 0.62, 0.52, -2.1, 0.48, 0.13, 0.04)
+    box(g, 0xed472f, s * 0.62, 0.52, 2.08, 0.42, 0.12, 0.04)
+    for (const z of [-1.3, 1.3]) {
+      rod(g, dark, s * 0.94, 0.36, z, 0.36, 0.22).rotation.z = Math.PI / 2
+      rod(g, 0x2c2c2c, s * 0.98, 0.36, z, 0.21, 0.03).rotation.z = Math.PI / 2
+      rod(g, 0x9a9890, s * 1.02, 0.36, z, 0.07, 0.03).rotation.z = Math.PI / 2
+    }
+  }
+}
 
 // Two instanced draws per model: paint takes per-car colour, the rest keeps its own.
 const merged = new Map<Model, T.BufferGeometry[]>()
@@ -87,6 +154,7 @@ type Bus = { run: Run; model: number; next: number; dwell: number; look: T.Objec
 type Car = Pose & {
   id: number
   paint: number
+  kind: number
   len: number
   wid: number
   bus?: Bus
@@ -130,7 +198,69 @@ const MAX = 22,
   // Buses keep to the kerb and stop with the front door at the shelter.
   BUS_LANE = 1.7,
   DOOR = 4.6,
-  DWELL = 9
+  DWELL = 9,
+  BUS_KINDS = 2
+// Car body shapes AI traffic and the parked rows pick from, each with its own collision size and
+// handling. `top`/`pull`/`lock`/`grip` drive the player's own car (src/car.ts); `limitMult`/`accel`
+// shape how an AI car of this kind paces itself against the road's signed limit.
+export const carKinds: {
+  model: Model
+  len: number
+  wid: number
+  top: number
+  pull: number
+  lock: number
+  grip: number
+  limitMult: number
+  accel: number
+}[] = [
+  {
+    model: sedan,
+    len: HALF_L,
+    wid: HALF_W,
+    top: 29,
+    pull: 5.8,
+    lock: 0.6,
+    grip: 1,
+    limitMult: 1,
+    accel: 2.6,
+  },
+  {
+    model: pickup,
+    len: 2.6,
+    wid: 1.0,
+    top: 24,
+    pull: 4.6,
+    lock: 0.48,
+    grip: 0.85,
+    limitMult: 0.85,
+    accel: 2.0,
+  },
+  {
+    model: cityCar,
+    len: 1.75,
+    wid: 0.85,
+    top: 23,
+    pull: 5.6,
+    lock: 0.72,
+    grip: 1.15,
+    limitMult: 0.95,
+    accel: 2.4,
+  },
+  {
+    model: sportsCar,
+    len: 2.3,
+    wid: 0.98,
+    top: 41,
+    pull: 9.5,
+    lock: 0.5,
+    grip: 1.2,
+    limitMult: 1.25,
+    accel: 3.6,
+  },
+]
+// Valid `kind` values in a CarRow: a carKinds index, or carKinds.length + a bus model index.
+export const KIND_COUNT = carKinds.length + BUS_KINDS
 
 // Graph vertices are OSM nodes; ways sharing a node form an intersection.
 function graph() {
@@ -209,8 +339,11 @@ export function traffic(scene: T.Scene) {
   const edges = nodes.flatMap((n, from) => n.next.map((e) => ({ from, ...e })))
   console.info(`Traffic: ${streets} streets, ${edges.length / 2} edges, ${nodes.length} nodes`)
 
-  const [body, trim] = fleet(scene, sedan, FLEET)
-  body.frustumCulled = trim.frustumCulled = false
+  const carFleets = carKinds.map(({ model }) => {
+    const pair = fleet(scene, model, FLEET)
+    for (const m of pair) m.frustumCulled = false
+    return pair
+  })
   const routes = runs()
   const coaches = [electricBus, dieselBus].map((model) => {
     const pair = fleet(scene, model, COACHES)
@@ -334,10 +467,12 @@ export function traffic(scene: T.Scene) {
       yaw = angle(a, b)
     const start = offset(a, yaw, e.lane, 0),
       [x, z] = offset(start, yaw, 0, distance(a, b) * t)
-    const paint = Math.floor(Math.random() * colors.length)
+    const paint = Math.floor(Math.random() * colors.length),
+      kind = Math.floor(Math.random() * carKinds.length)
     const c: Car = {
       id: made++,
       paint,
+      kind,
       x,
       z,
       yaw,
@@ -352,8 +487,8 @@ export function traffic(scene: T.Scene) {
       ghost: 0,
       color: new T.Color(colors[paint]),
       inside: false,
-      len: HALF_L,
-      wid: HALF_W,
+      len: carKinds[kind].len,
+      wid: carKinds[kind].wid,
     }
     extend(c)
     cars.push(c)
@@ -374,6 +509,7 @@ export function traffic(scene: T.Scene) {
     const c: Car = {
       id: made++,
       paint: 0,
+      kind: 0,
       x: run.pts[j][0],
       z: run.pts[j][1],
       yaw: angle(run.pts[j], run.pts[j + 1]),
@@ -548,10 +684,11 @@ export function traffic(scene: T.Scene) {
       const aim = ahead(c, f, (3 + c.speed * 0.35) * reach),
         far = ahead(c, f, 14 * reach)
       const bend = Math.abs(wrap(angle([c.x, c.z], far) - c.yaw))
-      const limit = c.lim[c.i] * Math.max(0.35, 1 - bend * 0.9)
+      const baseLimit = c.lim[c.i] * Math.max(0.35, 1 - bend * 0.9)
+      const limit = c.bus ? baseLimit : Math.min(baseLimit * carKinds[c.kind].limitMult, carKinds[c.kind].top)
       const target = Math.min(limit, Math.max(0, (gap - 1.2) * 0.9))
       const before = c.speed
-      c.speed += T.MathUtils.clamp(target - c.speed, -9 * dt, (c.bus ? 1.4 : 2.6) * dt)
+      c.speed += T.MathUtils.clamp(target - c.speed, -9 * dt, (c.bus ? 1.4 : carKinds[c.kind].accel) * dt)
       // Steer per metre travelled. Never move into the player, the scooter or a car.
       c.blocker = blocker && gap < 3 ? blocker : undefined
       const { x, z, yaw } = c,
@@ -581,7 +718,7 @@ export function traffic(scene: T.Scene) {
     }
   }
   function draw() {
-    const counts = [0, 0, 0]
+    const counts = carKinds.map(() => 0).concat(coaches.map(() => 0))
     for (const c of cars) {
       const axle = c.len * 0.64,
         front = offset([c.x, c.z], c.yaw, 0, axle),
@@ -592,10 +729,11 @@ export function traffic(scene: T.Scene) {
       pose.position.set(c.x, (hf + hr) / 2 + 0.045, c.z)
       pose.rotation.set(Math.atan2(hf - hr, 2 * axle) + T.MathUtils.clamp(c.lean, -6, 6) * 0.004, c.yaw, 0)
       pose.updateMatrix()
-      const kind = c.bus ? c.bus.model + 1 : 0,
-        [paint, rest] = kind ? coaches[kind - 1] : [body, trim],
+      const kind = c.bus ? carKinds.length + c.bus.model : c.kind,
+        [paint, rest] = kind < carKinds.length ? carFleets[kind] : coaches[kind - carKinds.length],
+        max = kind < carKinds.length ? FLEET : COACHES,
         i = counts[kind]++
-      if (i >= (kind ? COACHES : FLEET)) continue
+      if (i >= max) continue
       paint.setMatrixAt(i, pose.matrix)
       rest.setMatrixAt(i, pose.matrix)
       paint.setColorAt(i, c.color)
@@ -604,7 +742,7 @@ export function traffic(scene: T.Scene) {
         c.bus.look.rotation.copy(pose.rotation)
       }
     }
-    for (const [kind, [paint, rest]] of [[body, trim], ...coaches].entries()) {
+    for (const [kind, [paint, rest]] of [...carFleets, ...coaches].entries()) {
       paint.count = rest.count = counts[kind]
       paint.instanceMatrix.needsUpdate = rest.instanceMatrix.needsUpdate = true
       paint.instanceColor!.needsUpdate = true
@@ -618,7 +756,8 @@ export function traffic(scene: T.Scene) {
       .sort((a, b) => a[0] - b[0])
       .map(([, c]) => c)
 
-  // The keeper's side of the network: every car and bus, rounded.
+  // The keeper's side of the network: every car and bus, rounded. `kind` is a carKinds index,
+  // or carKinds.length + the bus model.
   const snapshot = (): CarRow[] =>
     cars.map((c) => [
       c.id,
@@ -626,7 +765,7 @@ export function traffic(scene: T.Scene) {
       round(c.z),
       round(c.yaw, 3),
       round(c.speed, 1),
-      c.bus ? c.bus.model + 1 : 0,
+      c.bus ? carKinds.length + c.bus.model : c.kind,
       c.bus ? routes.indexOf(c.bus.run) : c.paint,
     ])
   // Everyone else's side: put the cars where the keeper has them, adding and removing to match.
@@ -635,13 +774,16 @@ export function traffic(scene: T.Scene) {
     for (let i = cars.length - 1; i >= 0; i--) if (!ids.has(cars[i].id)) drop(i)
     for (const [id, x, z, yaw, speed, kind, look] of rows) {
       let c = cars.find((c) => c.id === id)
-      const run = kind ? routes[look] : undefined
-      if (kind && !run) continue
-      if (!c || (c.bus ? c.bus.model + 1 : 0) !== kind) {
+      const busModel = kind - carKinds.length,
+        bus = busModel >= 0,
+        run = bus ? routes[look] : undefined
+      if (bus && !run) continue
+      if (!c || (c.bus ? carKinds.length + c.bus.model : c.kind) !== kind) {
         if (c) drop(cars.indexOf(c))
         c = {
           id,
-          paint: kind ? 0 : look,
+          paint: bus ? 0 : look,
+          kind: bus ? 0 : kind,
           x,
           z,
           yaw,
@@ -654,11 +796,11 @@ export function traffic(scene: T.Scene) {
           i: 0,
           wait: 0,
           ghost: 0,
-          color: new T.Color(kind ? paints[kind - 1] : colors[look % colors.length]),
+          color: new T.Color(bus ? paints[busModel] : colors[look % colors.length]),
           inside: false,
-          len: kind ? LENGTH / 2 : HALF_L,
-          wid: kind ? WIDTH / 2 : HALF_W,
-          bus: run && { run, model: kind - 1, next: 0, dwell: 0, look: sign(run) },
+          len: bus ? LENGTH / 2 : carKinds[kind].len,
+          wid: bus ? WIDTH / 2 : carKinds[kind].wid,
+          bus: run && { run, model: busModel, next: 0, dwell: 0, look: sign(run) },
         }
         cars.push(c)
         made = Math.max(made, id + 1)

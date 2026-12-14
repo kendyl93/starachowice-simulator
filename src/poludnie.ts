@@ -2,6 +2,7 @@ import * as T from 'three'
 import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
 import { parkCar } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
+import { carKinds } from './traffic'
 import {
   angle,
   block,
@@ -203,7 +204,10 @@ function wamed(g: T.Group, b: Building) {
   // eave overhangs the glass bay below (matches the Street View massing).
   const { a: la, b: lb } = edges.reduce((p, e) => (e.d > p.d ? e : p))
   const yaw = angle(la, lb)
-  const local = b.p.map(([x, z]) => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)])
+  const local = b.p.map(([x, z]) => [
+    x * Math.cos(yaw) - z * Math.sin(yaw),
+    x * Math.sin(yaw) + z * Math.cos(yaw),
+  ])
   const xs = local.map((p) => p[0]),
     zs = local.map((p) => p[1])
   const w = Math.max(...xs) - Math.min(...xs),
@@ -218,7 +222,8 @@ function wamed(g: T.Group, b: Building) {
   const entrance = edges.find((e) => e.d > 3 && e.d < 8)
   if (entrance) {
     const step = group(g, entrance.a, entrance.yaw, y)
-    for (let i = 0; i < 3; i++) box(step, 0xb3ac9c, entrance.d / 2, 0.1 + i * 0.16, 0.3 + i * 0.32, entrance.d * 0.7, 0.16, 0.34)
+    for (let i = 0; i < 3; i++)
+      box(step, 0xb3ac9c, entrance.d / 2, 0.1 + i * 0.16, 0.3 + i * 0.32, entrance.d * 0.7, 0.16, 0.34)
     const plate = group(step, [entrance.d / 2, -0.95])
     oval(plate, 0xb23126, 0, 1.3, 0, 0.5, 0.5, 0.12)
     sign(plate, 'H', '#b23126', '#ffffff', 0.62, 0.62, 1.3, 0.13)
@@ -262,7 +267,16 @@ function wanacja(g: T.Group, b: Building) {
     }
     if (i === 3) {
       const label = group(f, [d / 2, 0])
-      sign(label, 'SPÓŁDZIELNIA MIESZKANIOWA', '#4a2f22', '#eee3c8', Math.min(d - 0.5, 7.5), 0.55, h - 0.6, 0.15)
+      sign(
+        label,
+        'SPÓŁDZIELNIA MIESZKANIOWA',
+        '#4a2f22',
+        '#eee3c8',
+        Math.min(d - 0.5, 7.5),
+        0.55,
+        h - 0.6,
+        0.15,
+      )
       sign(label, 'WANACJA', '#4a2f22', '#eee3c8', 4, 1, h - 1.5, 0.15)
       box(f, 0xdedad0, d / 2 - 1.6, 1.9, 0.12, 2.3, 2.1, 0.09)
       box(f, 0x37444c, d / 2 - 1.6, 1.8, 0.16, 2, 1.7, 0.05)
@@ -271,7 +285,10 @@ function wanacja(g: T.Group, b: Building) {
   }
   const { a: la, b: lb } = edges[0]
   const yaw = angle(la, lb)
-  const local = b.p.map(([x, z]) => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)])
+  const local = b.p.map(([x, z]) => [
+    x * Math.cos(yaw) - z * Math.sin(yaw),
+    x * Math.sin(yaw) + z * Math.cos(yaw),
+  ])
   const xs = local.map((p) => p[0]),
     zs = local.map((p) => p[1])
   const w = Math.max(...xs) - Math.min(...xs),
@@ -356,8 +373,15 @@ function estateCar(t: T.Object3D, c: number) {
     }
   }
 }
+// Cycle through the estate wagon plus every body shape AI traffic and the generic parked rows use.
+const kinds = [estateCar, ...carKinds.map((k) => k.model)]
 function car(_: T.Group, p: Point, yaw: number, i: number) {
-  parkCar(p, yaw, [0x932e29, 0x354555, 0xc5c4b6, 0x3d4e3b, 0x7f888a, 0x253967][i % 6], estateCar)
+  parkCar(
+    p,
+    yaw,
+    [0x932e29, 0x354555, 0xc5c4b6, 0x3d4e3b, 0x7f888a, 0x253967][i % 6],
+    kinds[i % kinds.length],
+  )
 }
 
 function parking(g: T.Group) {
