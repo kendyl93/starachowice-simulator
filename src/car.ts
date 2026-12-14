@@ -148,6 +148,26 @@ function rig(scene: T.Scene, model: Model, color: number) {
   return { g, wheels: [...wheels.values()] }
 }
 
+// A car somebody else is driving: the parked sedan's body and wheels, placed from what that
+// player sends. Wheels roll with the speed and turn with the steering.
+export function remoteCar(scene: T.Scene, color: number) {
+  const body = rig(scene, sedan, color)
+  return {
+    place(p: Point, yaw: number, floor: number, speed: number, steer: number, dt: number) {
+      settle(body.g, p, yaw, floor)
+      for (const w of body.wheels) {
+        if (w.front) w.steer.rotation.y = steer
+        w.spin.rotation.x -= (speed * dt) / 0.35
+      }
+    },
+    // Paint boxes and wheels are shared primitives, so there is nothing to free.
+    remove: () => scene.remove(body.g),
+  }
+}
+// Steering angle that turns a car doing `speed` at `yawRate`, within the lock the player's car has.
+export const steering = (speed: number, yawRate: number) =>
+  Math.abs(speed) < 0.8 ? 0 : T.MathUtils.clamp(Math.atan((yawRate * WHEELBASE) / speed), -LOCK, LOCK)
+
 export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   // Instance the parked rows per model and 96 m cell, so distant ones are culled.
   const cells = new Map<string, Spot[]>(),
@@ -355,6 +375,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     driving: () => !!spot,
     at: (): Point => [c.x, c.z],
     floor: () => c.floor,
+    color: () => spot?.color ?? 0,
     yaw: () => c.yaw,
     speed: () => c.speed,
     // The driven car and the ones the player left, for traffic and pedestrians.

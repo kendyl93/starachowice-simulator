@@ -262,6 +262,8 @@ function clubPrint(body: T.Group, trunk: [number, number, number, number?][]) {
   for (let j = 0; j < pos.count; j++)
     pos.setZ(j, z + d * Math.sqrt(Math.max(0, 1 - (pos.getX(j) / w) ** 2)) + 0.006)
   const patch = new T.Mesh(geo, new T.MeshStandardMaterial({ map: logo, alphaTest: 0.3 }))
+  // Unlike the shared paints, this material and its texture belong to one body.
+  patch.material.userData.own = true
   patch.position.y = 1.28
   body.add(patch)
 }
@@ -676,6 +678,18 @@ export function character(scene: T.Scene, id = -1, wear: Partial<Look> = {}) {
   return {
     root,
     look,
+    // Frees what this body owns. Shared paints, boxes and rods stay.
+    dispose() {
+      root.removeFromParent()
+      root.traverse((o) => {
+        if (!(o instanceof T.Mesh)) return
+        if (o.geometry.type === 'BufferGeometry' || o.geometry.type === 'PlaneGeometry') o.geometry.dispose()
+        if (o.material.userData.own) {
+          o.material.map?.dispose()
+          o.material.dispose()
+        }
+      })
+    },
     // `phase` is the gait cycle in radians (one stride per 2π, right foot
     // forward at π/2); `amount` scales it from standing (0) through walking
     // (about 0.5) to running (above 0.75).
