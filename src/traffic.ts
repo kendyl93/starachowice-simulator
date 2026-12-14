@@ -193,7 +193,7 @@ const MAX = 22,
   RADIUS = 230,
   HALF_W = 0.92,
   HALF_L = 2.12,
-  BUSES = 3,
+  BUSES = 2,
   BUS_LIMIT = 10,
   // Buses keep to the kerb and stop with the front door at the shelter.
   BUS_LANE = 1.7,

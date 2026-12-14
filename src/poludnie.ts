@@ -2,6 +2,7 @@ import * as T from 'three'
 import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
 import { parkCar } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
+import { miodowaBuilding, miodowaStreet } from './miodowa'
 import { carKinds } from './traffic'
 import {
   angle,
@@ -335,6 +336,7 @@ function services(g: T.Group, b: Building) {
 
 export function estateBuilding(g: T.Group, b: Building) {
   if (localBuilding(g, b)) return true
+  if (miodowaBuilding(g, b)) return true
   if (b.id === 233566339) wamed(g, b)
   else if (b.id === 268627715) wanacja(g, b)
   else if (b.kind === 'apartments') flats(g, b)
@@ -465,6 +467,7 @@ export function streetFurniture(g: T.Group) {
   streets(g)
   parking(g)
   lelewelaStreet(g, car)
+  miodowaStreet(g)
   for (const { p, kind } of map.sports) {
     if (p[0][1] > -525 || p.length < 4) continue
     const y = land(p[0])
