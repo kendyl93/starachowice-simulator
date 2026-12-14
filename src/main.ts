@@ -565,6 +565,9 @@ function init() {
     } else {
       speed = x || z ? (boost ? 7 : 3.8) : 0
       if (speed) facing += Math.atan2(Math.sin(dir - facing), Math.cos(dir - facing)) * Math.min(1, dt * 16)
+      // Walking on the touch stick, the camera drifts in behind the walker, so one thumb can steer.
+      // The sine leaves a walk straight back at the camera alone instead of spinning it round.
+      if (speed && stickPointer >= 0 && !dragging) yaw += Math.sin(facing - yaw) * 1.4 * dt
     }
     const before = position
     // Small steps prevent turbo from crossing the narrowest fence or wall.
