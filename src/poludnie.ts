@@ -232,6 +232,57 @@ function wamed(g: T.Group, b: Building) {
   }
 }
 
+// Wanacja housing co-op HQ near the Żytnia end — the map's administrative
+// anchor building. A squarish three-storey cream block with one chamfered
+// corner, a flared tile roof, and the co-op's own sign band on the gable end.
+function wanacja(g: T.Group, b: Building) {
+  const y = land(b.p[0]),
+    wall = 0xd9cdb0,
+    trim = 0x7a6a52,
+    roof = 0x7a3b2e,
+    h = 9.3
+  surface(g, b.p, wall, y - 0.3, h + 0.3)
+  surface(g, b.p, 0x5c5248, y + h, 0.3)
+  const edges = walls(b.p).sort((a, b) => b.d - a.d)
+  for (const [i, { a, d, yaw }] of edges.entries()) {
+    const f = group(g, a, yaw, y)
+    box(f, trim, d / 2, h - 0.3, 0.05, d, 0.5, 0.12)
+    box(f, 0xcabd9d, d / 2, 0.08, 0.09, d, 0.16, 0.12)
+    const bays = Math.max(1, Math.round(d / 3.1)),
+      span = d / bays
+    for (let j = 0; j < bays; j++) {
+      const x = (j + 0.5) * span,
+        wnd = Math.min(1.4, span - 0.7)
+      if (wnd < 0.6) continue
+      for (let floor = 0; floor < 3; floor++) {
+        const row = 2.15 + floor * 2.95
+        box(f, 0xf0ead9, x, row, 0.1, wnd + 0.16, 1.55, 0.08)
+        box(f, 0x37444c, x, row, 0.145, wnd, 1.4, 0.04)
+      }
+    }
+    if (i === 3) {
+      const label = group(f, [d / 2, 0])
+      sign(label, 'SPÓŁDZIELNIA MIESZKANIOWA', '#4a2f22', '#eee3c8', Math.min(d - 0.5, 7.5), 0.55, h - 0.6, 0.15)
+      sign(label, 'WANACJA', '#4a2f22', '#eee3c8', 4, 1, h - 1.5, 0.15)
+      box(f, 0xdedad0, d / 2 - 1.6, 1.9, 0.12, 2.3, 2.1, 0.09)
+      box(f, 0x37444c, d / 2 - 1.6, 1.8, 0.16, 2, 1.7, 0.05)
+      sign(group(f, [d / 2 - 1.6, 0]), 'ORTO STUDIO', '#17304a', '#e9e4d4', 1.8, 0.4, 0.95, 0.19)
+    }
+  }
+  const { a: la, b: lb } = edges[0]
+  const yaw = angle(la, lb)
+  const local = b.p.map(([x, z]) => [x * Math.cos(yaw) - z * Math.sin(yaw), x * Math.sin(yaw) + z * Math.cos(yaw)])
+  const xs = local.map((p) => p[0]),
+    zs = local.map((p) => p[1])
+  const w = Math.max(...xs) - Math.min(...xs),
+    dd = Math.max(...zs) - Math.min(...zs)
+  const center = offset([0, 0], yaw, Math.min(...xs) + w / 2, -Math.min(...zs) - dd / 2)
+  const site = group(g, center, yaw, y + h)
+  for (const s of [-1, 1])
+    box(site, roof, s * w * 0.25, w * 0.11, 0, w * 0.55 + 0.3, 0.22, dd * 0.9).rotation.z = -s * 0.5
+  rod(site, 0x6b5a48, -w * 0.1, w * 0.22 + 1.2, dd * 0.2, 0.3, 2.4)
+}
+
 function services(g: T.Group, b: Building) {
   const y = land(b.p[0]),
     school = b.kind === 'school'
@@ -268,6 +319,7 @@ function services(g: T.Group, b: Building) {
 export function estateBuilding(g: T.Group, b: Building) {
   if (localBuilding(g, b)) return true
   if (b.id === 233566339) wamed(g, b)
+  else if (b.id === 268627715) wanacja(g, b)
   else if (b.kind === 'apartments') flats(g, b)
   else if (b.id === 254628443) church(g, b.p)
   else if (['school', 'retail', 'commercial', 'kindergarten'].includes(b.kind) || b.id === 213245897)
