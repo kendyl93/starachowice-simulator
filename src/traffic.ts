@@ -414,5 +414,12 @@ export function traffic(scene: T.Scene) {
     body.instanceMatrix.needsUpdate = trim.instanceMatrix.needsUpdate = true
     body.instanceColor!.needsUpdate = true
   }
-  return Object.assign(update, { near, blocks })
+  // Nearest cars first, for the traffic voices.
+  const nearby = ([x, z]: Point): Pose[] =>
+    cars
+      .map((c) => [Math.hypot(c.x - x, c.z - z), c] as const)
+      .filter(([d]) => d < 45)
+      .sort((a, b) => a[0] - b[0])
+      .map(([, c]) => c)
+  return Object.assign(update, { near, blocks, nearby })
 }

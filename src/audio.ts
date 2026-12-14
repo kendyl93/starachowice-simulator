@@ -1,6 +1,7 @@
 import { clips } from './voices'
 import { carSound } from './carSound'
 import { scooterSound } from './scooterSound'
+import { trafficSound } from './trafficSound'
 import { churchBells } from './bells'
 
 export function gameAudio(button: HTMLElement) {
@@ -8,6 +9,7 @@ export function gameAudio(button: HTMLElement) {
   let ctx: AudioContext | undefined
   let motor: ReturnType<typeof scooterSound> | undefined
   let engine: ReturnType<typeof carSound> | undefined
+  let traffic: ReturnType<typeof trafficSound> | undefined
   let bells: ReturnType<typeof churchBells> | undefined
   const pings = new Set<OscillatorNode>()
   const audible = () => enabled && !document.hidden
@@ -61,6 +63,13 @@ export function gameAudio(button: HTMLElement) {
     if (!ctx || !audible()) return
     if (rpm) engine ??= carSound(ctx)
     engine?.(rpm, load, speed)
+  }
+  // Every frame: AI cars nearest first, heard from the camera. No cars fades them all out.
+  type Car = Parameters<ReturnType<typeof trafficSound>>[0][number]
+  function cars(list: Car[], at: [number, number] = [0, 0], yaw = 0) {
+    if (!ctx || ctx.state !== 'running' || (!traffic && (!audible() || !list.length))) return
+    traffic ??= trafficSound(ctx)
+    traffic(audible() ? list : [], at, yaw)
   }
   function thud(strength: number, pitch?: number) {
     if (ctx && audible()) engine?.thud(strength, pitch)
@@ -139,6 +148,7 @@ export function gameAudio(button: HTMLElement) {
     stopSpeech()
     motor?.(0, false, false)
     engine?.(0, 0, 0)
+    traffic?.([], [0, 0], 0)
     bells?.update(1e9, false)
     for (const tone of pings) tone.stop()
     pings.clear()
@@ -154,5 +164,5 @@ export function gameAudio(button: HTMLElement) {
     unlock()
     ping(730, 0.4)
   }
-  return { ping, drive, car, thud, speak, silence, stopSpeech, ring, peal }
+  return { ping, drive, car, cars, thud, speak, silence, stopSpeech, ring, peal }
 }

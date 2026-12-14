@@ -163,6 +163,7 @@ function init() {
   ) {
     chatter.hush()
     audio.drive(0)
+    audio.cars([])
     keys.clear()
     dragging = false
     overlay.hidden = false
@@ -592,6 +593,7 @@ function init() {
     updateWorld(elapsed, camera)
     life.update(elapsed, position, floor)
     updateTraffic(elapsed, position, [ride.position.x, ride.position.z], life.road, car.bodies())
+    audio.cars(updateTraffic.nearby(position), [camera.position.x, camera.position.z], yaw)
     npcs.forEach(({ root, animate }, i) => {
       const { p, yaw, stride } = life.pose(i)
       root.visible = i !== 0 || !racing()

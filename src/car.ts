@@ -195,6 +195,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     roll: 0,
     gear: 1,
     rpm: 0,
+    shift: 0,
   }
   const moved: Spot[] = []
 
@@ -328,8 +329,9 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
       w.spin.rotation.x -= (c.speed * dt) / 0.35
     }
 
-    // Four-speed automatic for the rev counter.
-    const sp = Math.abs(c.speed)
+    // Four-speed automatic for the rev counter; each change lifts off the gas briefly.
+    const sp = Math.abs(c.speed),
+      gear = c.gear
     if (c.speed < -0.3) c.gear = 0
     else {
       c.gear = Math.max(1, c.gear)
@@ -338,7 +340,10 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     }
     const rev = 850 + 5300 * Math.min(1.05, sp / gears[c.gear]) + (sp < 1 ? 900 * Math.abs(throttle) : 0)
     c.rpm = T.MathUtils.damp(c.rpm, rev, 7, dt)
-    audio.car(c.rpm, a * Math.sign(c.speed || throttle) > 0 ? Math.abs(throttle) : 0.15, sp)
+    c.shift = gear !== c.gear && gear && c.gear ? 0.22 : Math.max(0, c.shift - dt)
+    // Load: full when pulling hard, easing off as the car nears its pace; none when coasting.
+    const pulling = a * Math.sign(c.speed || throttle) > 0 && !c.shift
+    audio.car(c.rpm, pulling ? Math.abs(throttle) * (0.35 + 0.65 * Math.min(1, Math.abs(a) / PULL)) : 0, sp)
     return Math.abs(dist)
   }
 
