@@ -1,4 +1,6 @@
-# Starachowice — Osiedle Południe & Zalew Lubianka
+# Starachowice
+
+This is an early, evolving project. The current scope covers Osiedle Południe and Zalew Lubianka; more of the city will be added over time. Graphics, animations and sound are rough and not a final look — expect visible placeholders and rough edges. It'll get better step by step.
 
 Open `Lubianka.html` directly in a desktop browser with WebGL 2. No server, network connection or API keys are required. For development use Node 22.12+ and run `npm ci` followed by `npm run dev`. Run `npm run build` to type-check and produce the static site in `dist/`, then `node scripts/offline.mjs` to regenerate the standalone game.
 
