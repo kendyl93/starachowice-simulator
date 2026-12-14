@@ -550,11 +550,12 @@ function init() {
     if (energy === 0) exhausted = true
     if (energy > 0.32) exhausted = false
     if (travelled < 0.0001) speed = 0
-    step += travelled * 3
+    // Longer strides when sprinting, so the feet keep up with the ground.
+    step += travelled * (speed > 5 ? 2.1 : 3)
     vY -= 16 * dt
     height = Math.max(0, height + dt * vY)
     if (!height) vY = 0
-    stride = T.MathUtils.damp(stride, height ? 0.55 : travelled ? Math.sin(step) : 0, 22, dt)
+    stride = T.MathUtils.damp(stride, travelled ? (speed > 5 ? 1.15 : 0.9) : 0, 10, dt)
     // A wheel against a wall shouldn't sound like it's still doing 50 km/h.
     audio.drive(riding && dt > 0 ? travelled / dt : 0, z !== 0, height > 0, riding && woodenDeck(position))
     audio.ring(distance(position, belfry))
@@ -565,7 +566,7 @@ function init() {
     const [x, z] = position
     player.root.position.set(x, floor + 0.025 + height, z)
     player.root.rotation.y = facing
-    player.animate(elapsed, stride, riding, height > 0)
+    player.animate(elapsed, step, stride, riding, height > 0)
     tyreShadows.forEach((m) => (m.visible = !riding || !height))
     ride.visible = true
     if (riding) {
@@ -595,12 +596,12 @@ function init() {
     updateTraffic(elapsed, position, [ride.position.x, ride.position.z], life.road, car.bodies())
     audio.cars(updateTraffic.nearby(position), [camera.position.x, camera.position.z], yaw)
     npcs.forEach(({ root, animate }, i) => {
-      const { p, yaw, stride } = life.pose(i)
+      const { p, yaw, step, stride } = life.pose(i)
       root.visible = i !== 0 || !racing()
       root.position.set(p[0], people[i].floor + 0.03, p[1])
       root.rotation.y = yaw
       life.tip(i, root)
-      animate(elapsed, stride)
+      animate(elapsed, step, stride)
       label(
         markers[i],
         p,

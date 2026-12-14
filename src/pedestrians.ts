@@ -123,8 +123,10 @@ const jackets = [
   0x3a3a48, 0xd0c4a8, 0x4f7f6a, 0xa04870,
 ]
 const pants = [0x322f31, 0x36445a, 0x4a4238, 0x2a3440, 0x5a5a5a, 0x6b5a46]
-const hairs = [0x251d1a, 0x4a3426, 0x6b4a2e, 0x8c8278, 0x1a1414, 0x9a6a3a]
-const skins = [0xbc815d, 0xc99070, 0xa8714f, 0xd4a07c]
+const hairs = [0x251d1a, 0x4a3426, 0x6b4a2e, 0x1a1414, 0x9a6a3a, 0x3a2a20, 0xb08850]
+const greys = [0x8c8278, 0xb2a798, 0xc8c2ba, 0x6b6058]
+const skins = [0xe3b89c, 0xd9a888, 0xd2a07f, 0xc99070, 0xe8c2a8, 0xb98060]
+const shoes = [0x191b1a, 0x191b1a, 0x4a3426, 0x6b5a46, 0xe8e4da]
 // Said once back on their feet after the player's car knocked them over.
 const annoyed = ['Ej!', 'Uważaj, panie!', 'Gdzie pan patrzy?!', 'No żesz…', 'Prawo jazdy z chipsów?']
 // Flight, then a moment lying on the back, then up again. `tilt` tips the body over.
@@ -210,18 +212,33 @@ const onRoad = (p: Point) =>
 // vertex-coloured mesh: about ten draws a person instead of forty.
 const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 })
 function dress(scene: T.Scene, k: number) {
+  // Every fourth walker is a pensioner: Krysia's voice with shopping, or Heniek's.
   const old = k % 4 === 0,
-    id = old ? 0 : 1 + (k % 7)
-  const model = character(scene, id)
-  const swap = new Map<number, number>([
-    [people[id].color, any(jackets)],
-    [0x251d1a, any(hairs)],
-    [0x322f31, any(pants)],
-    [0xbc815d, any(skins)],
-    [0x4d454b, any(pants)],
-    [0x347380, any(jackets)],
-    [0xc88942, any(jackets)],
-  ])
+    id = old ? (k % 8 === 0 ? 0 : 4) : 1 + (k % 7)
+  const female = !!people[id].look.female
+  const model = character(scene, id, {
+    female,
+    old,
+    hair: any(
+      female
+        ? old
+          ? ['bun', 'bob', 'short']
+          : ['long', 'long', 'bob', 'ponytail', 'bun']
+        : old
+          ? ['bald', 'bald', 'short', 'crop']
+          : ['short', 'short', 'crop', 'crop', 'bald'],
+    ),
+    hairColor: any(old ? greys : hairs),
+    skin: any(skins),
+    jacket: any(jackets),
+    pants: any(pants),
+    shoes: any(shoes),
+    skirt: female && Math.random() < (old ? 0.7 : 0.35),
+    glasses: Math.random() < (old ? 0.5 : 0.12),
+    build: Math.random() * 1.5 - 0.7 + (old ? 0.35 : 0),
+    height: (female ? 0.92 : 0.97) + Math.random() * 0.08 - (old ? 0.03 : 0),
+    bags: old && female ? [any(jackets), any(jackets)] : undefined,
+  })
   const owners: T.Object3D[] = []
   model.root.traverse((o) => o.children.some((c) => c instanceof T.Mesh) && owners.push(o))
   for (const g of owners) {
@@ -233,8 +250,7 @@ function dress(scene: T.Scene, k: number) {
       m.updateMatrix()
       const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix)
       geo.deleteAttribute('uv')
-      const hex = (m.material as T.MeshStandardMaterial).color.getHex(),
-        c = new T.Color(swap.get(hex) ?? hex)
+      const c = (m.material as T.MeshStandardMaterial).color
       const tint = new Float32Array(geo.getAttribute('position').count * 3)
       for (let j = 0; j < tint.length; j += 3) c.toArray(tint, j)
       geo.setAttribute('color', new T.BufferAttribute(tint, 3))
@@ -245,8 +261,7 @@ function dress(scene: T.Scene, k: number) {
     merged.castShadow = merged.receiveShadow = true
     g.add(merged)
   }
-  model.root.scale.setScalar((old ? 0.88 : 0.92) + Math.random() * 0.12)
-  return { ...model, old }
+  return { ...model, old, voice: id }
 }
 type Model = ReturnType<typeof dress>
 
@@ -624,7 +639,7 @@ export function pedestrians(
         h.yaw += wrap(yaw - h.yaw) * Math.min(1, dt * 6)
         h.p = offset(h.p, yaw, 0, len)
         h.step += len * 3
-        h.stride = T.MathUtils.damp(h.stride, Math.sin(h.step) * 0.5, 12, dt)
+        h.stride = T.MathUtils.damp(h.stride, 0.5, 6, dt)
         if (distance(h.p, h.back[0]) < 0.02) h.back.shift()
         if (!h.back.length) h.to = [...h.p]
         return
@@ -655,7 +670,7 @@ export function pedestrians(
         )
           h.to = c
       }
-      h.stride = T.MathUtils.damp(h.stride, moving ? Math.sin(h.step) * 0.5 : 0, 12, dt)
+      h.stride = T.MathUtils.damp(h.stride, moving ? 0.5 : 0, 6, dt)
     })
   }
 
@@ -723,12 +738,12 @@ export function pedestrians(
       } else moved = walk(w, dt)
       if (moved) w.floor = elevation(w.pos, w.floor)
       w.step += (moved * 3) / w.swing
-      w.stride = T.MathUtils.damp(w.stride, moved ? Math.sin(w.step) * w.swing : 0, 14, dt)
+      w.stride = T.MathUtils.damp(w.stride, moved ? w.swing : 0, 6, dt)
       const { root, animate } = w.model
       root.position.set(w.pos[0], w.floor + 0.03, w.pos[1])
       root.rotation.y = w.yaw
       pose(root, w.knock)
-      animate(t, w.knock ? 0 : w.stride, false, false, w.sit > 0)
+      animate(t, w.step, w.knock ? 0 : w.stride, false, false, w.sit > 0)
     }
     residents(dt)
     strike()

@@ -3,12 +3,33 @@ import { beam, box, cream, group, orange, rod } from './art'
 import { texture } from './environment'
 import { land, local, lowerY, upperY, type Point } from './geo'
 
-export const people = [
+export const people: {
+  name: string
+  pos: Point
+  floor: number
+  color: number
+  look: Partial<Look>
+  lines: string[]
+  shouts?: string[]
+}[] = [
   {
     name: 'Pani Krysia',
     pos: local(-1.47, 9.7),
     floor: upperY,
     color: 0x954956,
+    look: {
+      female: true,
+      old: true,
+      hair: 'bun',
+      hairColor: 0xb2a798,
+      skin: 0xdcae92,
+      pants: 0x4d454b,
+      skirt: true,
+      glasses: true,
+      build: 0.4,
+      height: 0.91,
+      bags: [0x347380, 0xc88942],
+    },
     lines: [
       'Panie, ja z tymi siatkami szybciej dojdę na koniec dolnego pomostu niż pan na tej hulajnodze. Ścigamy się?',
       'No, nareszcie! Zdążyłam jeszcze do Wąchocka po drobne. Co? Przecież mówiłam, że znam skrót.',
@@ -19,6 +40,7 @@ export const people = [
     pos: [-181, -38] as Point,
     floor: 0,
     color: 0x395859,
+    look: { hair: 'short', hairColor: 0x3a2a20, build: 0.5, height: 0.99 },
     lines: [
       'Czemu w Wąchocku lody sprzedają na metry? Bo sołtys powiedział, że gałki to on ma w radiu.',
       'Waniliowe wyszły. Truskawkowe też. Ale jak pan poczeka, to może któreś wrócą.',
@@ -29,6 +51,15 @@ export const people = [
     pos: [16, 97] as Point,
     floor: lowerY,
     color: 0x696643,
+    look: {
+      old: true,
+      hair: 'bald',
+      hairColor: 0x6b6058,
+      skin: 0xc48e6c,
+      pants: 0x4a4238,
+      build: 0.7,
+      height: 0.97,
+    },
     lines: [
       'W Wąchocku ryby biorą na dowód. U nas, nad Lubianką, nawet na gotówkę nie chcą.',
       'Ciszej z tą hulajnogą, bo mi się spławik obudzi.',
@@ -39,6 +70,16 @@ export const people = [
     pos: [-63, 21] as Point,
     floor: 0,
     color: 0xbb6135,
+    look: {
+      female: true,
+      hair: 'ponytail',
+      hairColor: 0x6b4a2e,
+      skin: 0xd9a888,
+      pants: 0x1c1c22,
+      shoes: 0xe8e4da,
+      build: -0.6,
+      height: 0.95,
+    },
     lines: [
       'Nad Lubiankę przyszłam pobiegać. Na razie dwa razy obiegłam kolejkę po gofry.',
       'Jak ktoś ci powie, że to nad morzem, popatrz na rejestracje. Same TST.',
@@ -49,6 +90,7 @@ export const people = [
     pos: [-177, -35] as Point,
     floor: 0,
     color: 0x455869,
+    look: { old: true, hair: 'bald', hairColor: 0xc0bab2, skin: 0xd8a98c, build: 0.2, height: 0.95 },
     lines: [
       'Kiedyś ze Starachowic wyjeżdżały Stary. Teraz patrz pan, stary wyjeżdża na hulajnodze.',
       'W porcie mówią, że z Wąchocka płynie prom. Tylko czekają, aż sołtys dokopie kanał.',
@@ -59,6 +101,16 @@ export const people = [
     pos: [1166, -1048] as Point,
     floor: land([1166, -1048]),
     color: 0x664c91,
+    look: {
+      female: true,
+      hair: 'bob',
+      hairColor: 0x9a6a3a,
+      skin: 0xe0b498,
+      pants: 0x36445a,
+      skirt: true,
+      build: 0.3,
+      height: 0.93,
+    },
     lines: [
       'Nad Lubiankę? Jedź pan Żytnią. Jak pana wyprzedzi Krysia z siatkami, to za nią!',
       'Tu na Wysockiego to ja za nawigację robię. Tylko głosu się nie da wyłączyć.',
@@ -69,6 +121,14 @@ export const people = [
     pos: [1007, -1171] as Point,
     floor: land([1007, -1171]),
     color: 0x305e97,
+    look: {
+      hair: 'short',
+      hairColor: 0x1a1414,
+      skin: 0xc99070,
+      pants: 0x36445a,
+      shoes: 0x4a3426,
+      height: 1.01,
+    },
     lines: [
       'Galaktyka 2? Tu, na Prądzyńskiego. Czujesz sos czosnkowy? To już jesteś na orbicie.',
       'Kazałem pokroić pizzę na sześć kawałków. Ośmiu to ja za nic nie zjem!',
@@ -79,6 +139,7 @@ export const people = [
     pos: [-190, -99] as Point,
     floor: land([-190, -99]),
     color: 0xb44f38,
+    look: { female: true, hair: 'long', hairColor: 0x4a3426, pants: 0x2a3440, build: 0.1, height: 0.94 },
     lines: [
       'Na bank zaparkowałam koło budki z frytkami. Tylko koło której, kurczę?',
       'Mąż woła z parkingu, żebym i jemu coś wzięła. No to wzięłam. Serwetki.',
@@ -91,7 +152,7 @@ export const people = [
     pos: [1264.2, -931.2] as Point,
     floor: land([1264.2, -931.2]),
     color: 0x5a6b3a,
-    glasses: true,
+    look: { hair: 'crop', glasses: true, skin: 0xe0b498, build: -0.4, height: 1 },
     lines: [
       'Dobra, słuchaj, bo to ważne. W Heroes trzecich Czarne Smoki są odporne na wszystkie czary. Na wszystkie! Rzucasz Armagedon, cała armia wroga płonie, a twoje smoki stoją i patrzą. To nie jest strategia. To jest fizyka.',
       'Wiesz, że czas na satelitach GPS płynie szybciej niż u nas, na Lelewela? Około trzydziestu ośmiu mikrosekund na dobę. Jakby tego nie poprawiali, telefon by cię po jednym dniu wysłał jakieś dziesięć kilometrów za Wąchock.',
@@ -121,14 +182,14 @@ export const people = [
 ]
 const black = 0x191b1a,
   denim = 0x36445a,
-  skin = 0xbc815d
+  skin = 0xd2a07f
 const fabric = texture(128, (c) => {
   c.fillStyle = '#eee'
   c.fillRect(0, 0, 128, 128)
   c.fillStyle = '#14120d22'
   for (let i = 0; i < 4200; i++) c.fillRect(Math.random() * 128, Math.random() * 128, 1, 1.5)
 })
-const paints = new Map<number, T.MeshStandardMaterial>()
+const paints = new Map<string, T.MeshStandardMaterial>()
 const shadow = new T.MeshBasicMaterial({
   transparent: true,
   depthWrite: false,
@@ -149,7 +210,7 @@ function contact(g: T.Group, w: number, d: number) {
 }
 // Elliptical cross sections with independent width, depth and forward offset.
 // Each piece is modelled around its joint, including the fabric folds.
-function form(g: T.Group, c: number, rings: [number, number, number, number?][], x = 0) {
+function form(g: T.Group, c: number, rings: [number, number, number, number?][], x = 0, bare = false) {
   const v: number[] = [],
     uv: number[] = [],
     indices: number[] = []
@@ -173,15 +234,19 @@ function form(g: T.Group, c: number, rings: [number, number, number, number?][],
   geo.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
   geo.setIndex(indices)
   geo.computeVertexNormals()
-  if (!paints.has(c))
-    paints.set(c, new T.MeshStandardMaterial({ color: c, roughness: 0.94, map: c === skin ? null : fabric }))
-  const m = new T.Mesh(geo, paints.get(c)!)
+  const key = `${c}${bare ? 'b' : ''}`
+  if (!paints.has(key))
+    paints.set(
+      key,
+      new T.MeshStandardMaterial({ color: c, roughness: bare ? 0.7 : 0.94, map: bare ? null : fabric }),
+    )
+  const m = new T.Mesh(geo, paints.get(key)!)
   m.castShadow = m.receiveShadow = true
   g.add(m)
   return m
 }
 
-function clubPrint(body: T.Group) {
+function clubPrint(body: T.Group, trunk: [number, number, number, number?][]) {
   const logo = texture(512, (c) => {
     c.fillStyle = '#f0e7ca'
     c.textAlign = 'center'
@@ -191,214 +256,500 @@ function clubPrint(body: T.Group) {
     c.fillText('STARACHOWICE', 256, 327, 474)
     for (const y of [73, 360]) c.fillRect(41, y, 430, 10)
   })
-  const geo = new T.PlaneGeometry(0.346, 0.308, 16, 1)
+  const [, w, d, z = 0] = trunk[4]
+  const geo = new T.PlaneGeometry(0.3, 0.268, 16, 1)
   const pos = geo.getAttribute('position')
-  for (let j = 0; j < pos.count; j++) {
-    const x = pos.getX(j)
-    pos.setZ(j, 0.149 * Math.sqrt(1 - (x / 0.238) ** 2) + 0.01)
-  }
+  for (let j = 0; j < pos.count; j++)
+    pos.setZ(j, z + d * Math.sqrt(Math.max(0, 1 - (pos.getX(j) / w) ** 2)) + 0.006)
   const patch = new T.Mesh(geo, new T.MeshStandardMaterial({ map: logo, alphaTest: 0.3 }))
-  patch.position.y = 1.316
+  patch.position.y = 1.28
   body.add(patch)
 }
 
-export function character(scene: T.Scene, id = -1) {
-  const hero = id < 0,
-    granny = id === 0,
-    specs = granny || (!hero && !!people[id].glasses)
-  const jacket = hero ? 0x164b3c : people[id].color,
-    hair = granny ? 0xb2a798 : 0x251d1a
+export type Hair = 'short' | 'crop' | 'bald' | 'long' | 'bob' | 'ponytail' | 'bun'
+// Everything that tells one resident from another. `build` runs from -1 (slim)
+// to 1 (heavy); `height` scales the 1.80 m base figure.
+export type Look = {
+  female: boolean
+  old: boolean
+  hair: Hair
+  hairColor: number
+  skin: number
+  jacket: number
+  pants: number
+  shoes: number
+  skirt: boolean
+  build: number
+  height: number
+  glasses: boolean
+  bags?: [number, number]
+}
+type Ring = [number, number, number, number?]
+const widen = (rings: Ring[], kx: number, kz = kx): Ring[] =>
+  rings.map(([y, w, d, z = 0]) => [y, w * kx, d * kz, z * kz])
+// Front surface of an elliptical ring at sideways offset x.
+const front = ([, w, d, z = 0]: Ring, x: number) => z - d * Math.sqrt(Math.max(0, 1 - (x / w) ** 2))
+// Skull from chin (0) to crown (0.236): 0.15 wide, 0.2 deep, jaw narrower than the brow.
+const skull: Ring[] = [
+  [0, 0.022, 0.022, -0.07],
+  [0.018, 0.048, 0.044, -0.056],
+  [0.045, 0.063, 0.072, -0.028],
+  [0.075, 0.066, 0.088, -0.01],
+  [0.105, 0.072, 0.098, 0],
+  [0.135, 0.075, 0.101, 0.004],
+  [0.165, 0.076, 0.1, 0.007],
+  [0.19, 0.071, 0.093, 0.009],
+  [0.212, 0.058, 0.078, 0.012],
+  [0.228, 0.036, 0.05, 0.014],
+  [0.236, 0.008, 0.012, 0.014],
+]
+// Close-cut hair over the crown; the hairline sits about 0.17 up the face.
+const cap: Ring[] = [
+  [0.088, 0.077, 0.07, 0.036],
+  [0.15, 0.081, 0.094, 0.02],
+  [0.185, 0.08, 0.102, 0.008],
+  [0.21, 0.075, 0.097, 0.008],
+  [0.23, 0.062, 0.082, 0.011],
+  [0.246, 0.036, 0.05, 0.013],
+  [0.252, 0.006, 0.008, 0.013],
+]
+const hairdos: Record<Hair, Ring[][]> = {
+  short: [cap],
+  crop: [widen(cap, 0.975, 0.985)],
+  bald: [
+    [
+      [0.08, 0.076, 0.07, 0.034],
+      [0.15, 0.08, 0.088, 0.024],
+      [0.162, 0.078, 0.084, 0.024],
+    ],
+  ],
+  long: [
+    cap,
+    [
+      [-0.1, 0.07, 0.042, 0.058],
+      [-0.02, 0.083, 0.058, 0.048],
+      [0.06, 0.087, 0.07, 0.04],
+      [0.13, 0.085, 0.085, 0.03],
+      [0.17, 0.08, 0.09, 0.025],
+    ],
+  ],
+  bob: [
+    cap,
+    [
+      [0.005, 0.08, 0.064, 0.042],
+      [0.06, 0.088, 0.075, 0.035],
+      [0.13, 0.086, 0.088, 0.028],
+      [0.17, 0.081, 0.093, 0.022],
+    ],
+  ],
+  ponytail: [
+    cap,
+    [
+      [-0.05, 0.008, 0.008, 0.128],
+      [0.02, 0.022, 0.02, 0.124],
+      [0.1, 0.028, 0.026, 0.116],
+      [0.18, 0.024, 0.022, 0.1],
+    ],
+  ],
+  bun: [
+    widen(cap, 1.03, 1.02),
+    [
+      [0.17, 0.03, 0.03, 0.105],
+      [0.2, 0.046, 0.045, 0.11],
+      [0.24, 0.036, 0.035, 0.106],
+      [0.258, 0.01, 0.01, 0.102],
+    ],
+  ],
+}
+// The vertical skeleton is shared: hip joints at 0.92, knees 0.44 below, soles
+// 0.48 below the knee, shoulder joints at 1.405, chin at 1.522.
+const HIP = 0.92,
+  THIGH = 0.44,
+  SHIN = 0.48,
+  ANKLE = 0.4,
+  SHOULDER = 1.405,
+  UPPER = 0.3
+const torsos = {
+  male: [
+    [0.93, 0.172, 0.118],
+    [0.96, 0.17, 0.116],
+    [1.06, 0.158, 0.11],
+    [1.16, 0.163, 0.114],
+    [1.27, 0.176, 0.122, -0.006],
+    [1.36, 0.184, 0.12, -0.004],
+    [1.43, 0.19, 0.108],
+    [1.465, 0.166, 0.088, 0.004],
+    [1.496, 0.12, 0.072, 0.006],
+    [1.514, 0.074, 0.063, 0.006],
+  ] as Ring[],
+  female: [
+    [0.94, 0.17, 0.114],
+    [1.0, 0.156, 0.106],
+    [1.09, 0.136, 0.097],
+    [1.18, 0.146, 0.104, -0.002],
+    [1.26, 0.158, 0.122, -0.016],
+    [1.33, 0.162, 0.116, -0.01],
+    [1.42, 0.168, 0.1],
+    [1.458, 0.148, 0.082, 0.004],
+    [1.489, 0.106, 0.066, 0.006],
+    [1.505, 0.066, 0.057, 0.006],
+  ] as Ring[],
+}
+const pelvises = {
+  male: [
+    [0.79, 0.06, 0.05],
+    [0.83, 0.148, 0.104],
+    [0.9, 0.168, 0.114],
+    [0.98, 0.164, 0.111],
+  ] as Ring[],
+  female: [
+    [0.79, 0.06, 0.05],
+    [0.83, 0.164, 0.11],
+    [0.9, 0.184, 0.12, 0.004],
+    [0.98, 0.16, 0.108],
+  ] as Ring[],
+}
+
+export function character(scene: T.Scene, id = -1, wear: Partial<Look> = {}) {
+  const hero = id < 0
+  const look: Look = {
+    female: false,
+    old: false,
+    hair: 'short',
+    hairColor: 0x251d1a,
+    skin,
+    jacket: hero ? 0x164b3c : people[id].color,
+    pants: hero ? denim : 0x322f31,
+    shoes: hero ? cream : black,
+    skirt: false,
+    build: 0,
+    height: hero ? 1 : 0.975,
+    glasses: false,
+    ...(hero ? {} : people[id].look),
+    ...wear,
+  }
+  const { female, build, jacket, pants } = look
+  // Heavier builds widen the trunk more than the limbs and push the belly out.
+  const kw = 1 + 0.1 * build,
+    kd = 1 + 0.13 * build,
+    belly = Math.max(0, build) * (female ? 0.012 : 0.034),
+    limb = (female ? 0.9 : 1) * (1 + 0.08 * build),
+    shoulderX = (female ? 0.158 : 0.178) * (1 + 0.05 * build),
+    hipX = female ? 0.09 : 0.092
   const root = group(scene),
     body = group(root)
   const torso = group(body, [0, 0], 0, 0)
-  form(torso, jacket, [
-    [0.864, 0.184, 0.139],
-    [0.922, 0.212, 0.148],
-    [0.952, 0.197, 0.134],
-    [0.967, 0.212, 0.14],
-    [1.03, 0.194, 0.137],
-    [1.08, 0.201, 0.142],
-    [1.1, 0.188, 0.139],
-    [1.235, 0.214, 0.144],
-    [1.355, 0.238, 0.148],
-    [1.435, 0.239, 0.128],
-    [1.486, 0.149, 0.103],
-    [1.5, 0.085, 0.076],
-  ])
-  form(torso, hero ? 0x112f29 : jacket, [
-    [0.858, 0.184, 0.14],
-    [0.909, 0.201, 0.146],
-  ])
-  form(torso, skin, [
-    [1.43, 0.087, 0.083],
-    [1.612, 0.07, 0.075, -0.019],
-  ])
-  form(torso, jacket, [
-    [1.466, 0.125, 0.099],
-    [1.54, 0.109, 0.104],
-  ])
+  const trunk = widen(torsos[female ? 'female' : 'male'], kw, kd).map(([y, w, d, z = 0]): Ring => {
+    const b = belly * Math.max(0, 1 - Math.abs(y - 1.08) / 0.17)
+    return [y, w, d + b, z - b * 0.8]
+  })
+  form(torso, jacket, trunk)
+  form(body, pants, widen(pelvises[female ? 'female' : 'male'], kw, kd))
+  form(
+    torso,
+    look.skin,
+    [
+      [1.45, 0.057 * limb, 0.058 * limb, 0.01],
+      [1.6, 0.052 * limb, 0.054 * limb, 0.006],
+    ],
+    0,
+    true,
+  )
   if (hero) {
+    const hem = trunk[0]
+    form(torso, 0x112f29, [
+      [hem[0] - 0.006, hem[1] + 0.003, hem[2] + 0.003],
+      [hem[0] + 0.035, hem[1] + 0.002, hem[2] + 0.002],
+    ])
     form(torso, cream, [
-      [1.508, 0.117, 0.108],
-      [1.517, 0.116, 0.107],
+      [1.507, 0.08, 0.068, 0.006],
+      [1.517, 0.078, 0.067, 0.006],
     ])
-    clubPrint(torso)
-    box(torso, 0xa69773, 0, 1.186, -0.144, 0.009, 0.548, 0.01)
+    for (let i = 1; i < trunk.length - 2; i++)
+      beam(
+        torso,
+        0xa69773,
+        [0, trunk[i - 1][0], front(trunk[i - 1], 0) - 0.002],
+        [0, trunk[i][0], front(trunk[i], 0) - 0.002],
+        0.005,
+      )
+    clubPrint(torso, trunk)
   }
-  const head = group(torso, [0, -0.024], 0, 1.548)
-  form(head, skin, [
-    [0, 0.045, 0.045, -0.056],
-    [0.036, 0.081, 0.088, -0.026],
-    [0.104, 0.107, 0.112, -0.003],
-    [0.174, 0.101, 0.116],
-    [0.239, 0.076, 0.101],
-    [0.263, 0.038, 0.042],
-  ])
-  form(head, hair, [
-    [0.058, 0.078, 0.056, 0.065],
-    [0.132, 0.108, 0.093, 0.037],
-    [0.189, 0.109, 0.122, 0.006],
-    [0.244, 0.098, 0.106, 0.012],
-    [0.275, 0.058, 0.06, 0.016],
-    [0.282, 0.015, 0.018],
-  ])
-  form(head, skin, [
-    [0.082, 0.023, 0.023, -0.118],
-    [0.149, 0.012, 0.012, -0.106],
-  ])
-  box(head, 0x693f34, 0, 0.055, -0.115, 0.048, 0.006, 0.008)
-  if (granny) {
-    form(head, hair, [
-      [0.143, 0.099, 0.127],
-      [0.203, 0.131, 0.14],
-      [0.282, 0.111, 0.105],
-      [0.303, 0.039, 0.045],
+  if (look.skirt)
+    form(body, pants, [
+      [0.46, 0.2 * kw, 0.172 * kd],
+      [0.6, 0.192 * kw, 0.158 * kd],
+      [0.8, 0.18 * kw, 0.136 * kd],
+      [0.95, 0.164 * kw, 0.112 * kd],
+      [1.02, 0.15 * kw, 0.104 * kd],
     ])
-    form(head, hair, [
-      [0.21, 0.034, 0.057, 0.12],
-      [0.266, 0.069, 0.068, 0.125],
-      [0.325, 0.05, 0.05, 0.118],
-    ])
-    form(body, 0x4d454b, [
-      [0.372, 0.236, 0.213],
-      [0.69, 0.213, 0.176],
-      [0.919, 0.18, 0.135],
-    ])
+
+  const head = group(torso, [0, look.old ? -0.032 : -0.014], 0, female ? 1.514 : 1.522)
+  head.scale.setScalar(female ? 0.95 : 1)
+  form(head, look.skin, skull, 0, true)
+  for (const rings of hairdos[look.hair]) form(head, look.hairColor, rings)
+  form(
+    head,
+    look.skin,
+    [
+      [0.076, 0.01, 0.01, -0.097],
+      [0.088, 0.014, 0.016, -0.1],
+      [0.13, 0.007, 0.01, -0.094],
+    ],
+    0,
+    true,
+  )
+  const at = (y: number, x: number) => {
+    const i = skull.findIndex(([r]) => r >= y),
+      a = skull[i - 1],
+      b = skull[i],
+      t = (y - a[0]) / (b[0] - a[0])
+    return front(a, x) * (1 - t) + front(b, x) * t
   }
+  box(head, 0x9a5a4c, 0, 0.05, at(0.05, 0) + 0.002, 0.034, 0.007, 0.006)
   const joints = [-1, 1].map((s) => {
-    const shade = contact(root, 0.38, 0.57)
+    const shade = contact(root, 0.3, 0.5)
     form(
       head,
-      skin,
+      look.skin,
       [
-        [0.078, 0.011, 0.012],
-        [0.112, 0.019, 0.027],
-        [0.141, 0.009, 0.017],
+        [0.075, 0.006, 0.01, 0.012],
+        [0.1, 0.012, 0.021, 0.014],
+        [0.14, 0.01, 0.018, 0.016],
+        [0.155, 0.004, 0.008, 0.016],
       ],
-      s * 0.106,
+      s * 0.073,
+      true,
     )
-    box(head, black, s * 0.042, 0.125, -0.107, specs ? 0.079 : 0.025, specs ? 0.049 : 0.01, 0.008)
-    box(head, hair, s * 0.042, 0.147, -0.107, 0.049, 0.009, 0.008)
-    const leg = group(body, [s * 0.103, 0], 0, 0.865)
-    const shin = group(leg, [0, 0], 0, -0.406)
-    const pants = hero ? denim : 0x322f31
-    form(leg, pants, [
-      [-0.462, 0.075, 0.081],
-      [-0.4, 0.087, 0.098],
-      [-0.338, 0.085, 0.098, -0.012],
-      [-0.209, 0.099, 0.116],
-      [-0.095, 0.109, 0.135, 0.009],
-      [0.071, 0.101, 0.117, 0.006],
+    const eye = at(0.125, 0.03)
+    box(head, 0xf1ebe3, s * 0.03, 0.125, eye + 0.001, 0.022, 0.011, 0.004)
+    box(head, 0x2b2420, s * 0.03, 0.125, eye - 0.001, 0.011, 0.011, 0.004)
+    box(head, look.hairColor, s * 0.031, 0.143, at(0.143, 0.031) - 0.001, 0.03, 0.007, 0.006).rotation.z =
+      s * -0.08
+    if (look.glasses) {
+      const z = eye - 0.012
+      for (const y of [0.112, 0.138]) box(head, black, s * 0.032, y, z, 0.036, 0.004, 0.004)
+      for (const x of [0.014, 0.05]) box(head, black, s * x, 0.125, z, 0.004, 0.03, 0.004)
+      box(head, black, 0, 0.13, z, 0.028, 0.004, 0.004)
+      beam(head, black, [s * 0.05, 0.132, z], [s * 0.078, 0.122, 0.012], 0.002)
+    }
+
+    const leg = group(body, [s * hipX, 0], 0, HIP)
+    const shin = group(leg, [0, 0], 0, -THIGH)
+    const k = limb * (look.skirt ? 0.95 : 1)
+    form(
+      leg,
+      pants,
+      widen(
+        [
+          [-0.47, 0.054, 0.058],
+          [-0.44, 0.058, 0.064],
+          [-0.36, 0.064, 0.072, 0.004],
+          [-0.24, 0.072, 0.08, 0.002],
+          [-0.1, 0.08, 0.087],
+          [0, 0.084, 0.09],
+          [0.05, 0.08, 0.085],
+          [0.08, 0.05, 0.06],
+        ],
+        k,
+      ),
+    )
+    form(
+      shin,
+      look.skirt ? 0x4a3c38 : pants,
+      widen(
+        [
+          [-0.43, 0.052, 0.058],
+          [-0.4, 0.054, 0.059],
+          [-0.3, 0.053, 0.057],
+          [-0.18, 0.058, 0.064, 0.008],
+          [-0.06, 0.056, 0.062, 0.004],
+          [0, 0.056, 0.062],
+          [0.04, 0.05, 0.055],
+        ],
+        k * (look.skirt ? 0.85 : 1),
+      ),
+    )
+    // The foot pivots at the ankle so it can stay flat on the ground.
+    const foot = group(shin, [0, 0], 0, -ANKLE)
+    form(foot, look.shoes, [
+      [-0.074, 0.044, 0.124, -0.058],
+      [-0.062, 0.048, 0.134, -0.062],
+      [-0.03, 0.047, 0.128, -0.058],
+      [0, 0.042, 0.098, -0.035],
+      [0.03, 0.04, 0.06, -0.005],
     ])
-    form(shin, pants, [
-      [-0.368, 0.093, 0.117],
-      [-0.303, 0.086, 0.103],
-      [-0.29, 0.097, 0.107],
-      [-0.252, 0.087, 0.095],
-      [-0.141, 0.084, 0.1, 0.014],
-      [-0.066, 0.081, 0.087, 0.013],
-      [-0.044, 0.089, 0.099],
-      [0.039, 0.08, 0.093],
-    ])
-    form(shin, hero ? cream : black, [
-      [-0.458, 0.086, 0.158, -0.056],
-      [-0.426, 0.09, 0.16, -0.056],
-      [-0.388, 0.084, 0.149, -0.055],
-      [-0.33, 0.077, 0.09],
-    ])
-    form(shin, black, [
-      [-0.426, 0.091, 0.161, -0.056],
-      [-0.402, 0.088, 0.154, -0.056],
+    form(foot, look.shoes === black ? 0x2a2624 : black, [
+      [-0.08, 0.045, 0.126, -0.058],
+      [-0.062, 0.0485, 0.1355, -0.062],
     ])
     if (hero) {
-      box(leg, 0x2c3747, 0, -0.08, 0.14, 0.134, 0.135, 0.011)
-      box(leg, 0x86745a, 0, -0.025, 0.148, 0.129, 0.005, 0.007)
+      box(leg, 0x2c3747, 0, -0.05, 0.088, 0.1, 0.11, 0.01)
+      box(leg, 0x86745a, 0, 0.0, 0.092, 0.095, 0.005, 0.007)
     }
-    const arm = group(torso, [s * 0.232, 0], 0, 1.421)
-    const elbow = group(arm, [0, 0], 0, -0.318)
-    form(arm, jacket, [
-      [-0.358, 0.067, 0.067],
-      [-0.31, 0.077, 0.076],
-      [-0.24, 0.073, 0.084],
-      [-0.147, 0.087, 0.089],
-      [-0.032, 0.091, 0.103],
-      [0.018, 0.078, 0.081],
-      [0.052, 0.027, 0.039],
-    ])
-    form(elbow, jacket, [
-      [-0.296, 0.052, 0.051],
-      [-0.259, 0.057, 0.053],
-      [-0.231, 0.069, 0.072],
-      [-0.184, 0.061, 0.064],
-      [-0.107, 0.074, 0.077],
-      [-0.063, 0.069, 0.075],
-      [-0.036, 0.082, 0.079],
-      [0.021, 0.071, 0.069],
-    ])
+
+    const arm = group(torso, [s * shoulderX, 0], 0, SHOULDER)
+    const elbow = group(arm, [0, 0], 0, -UPPER)
+    form(
+      arm,
+      jacket,
+      widen(
+        [
+          [-0.33, 0.04, 0.041],
+          [-0.3, 0.046, 0.048],
+          [-0.22, 0.05, 0.052],
+          [-0.12, 0.055, 0.056],
+          [-0.03, 0.06, 0.061],
+          [0.005, 0.053, 0.057],
+          [0.028, 0.032, 0.042],
+          [0.038, 0.01, 0.015],
+        ],
+        limb,
+      ),
+    )
+    form(
+      elbow,
+      jacket,
+      widen(
+        [
+          [-0.255, 0.03, 0.03],
+          [-0.245, 0.036, 0.034],
+          [-0.18, 0.04, 0.038],
+          [-0.08, 0.047, 0.046],
+          [-0.02, 0.046, 0.048],
+          [0.03, 0.042, 0.044],
+        ],
+        limb,
+      ),
+    )
     if (hero)
-      for (const k of [-1, 1]) {
-        const z = k * 0.027
-        beam(arm, cream, [s * 0.045, 0.023, z], [s * 0.088, -0.078, z], 0.011)
-        beam(arm, cream, [s * 0.088, -0.078, z], [s * 0.068, -0.32, z], 0.011)
-        beam(elbow, cream, [s * 0.069, 0, z], [s * 0.057, -0.253, z], 0.011)
+      for (const z of [-0.022, 0.022]) {
+        beam(arm, cream, [s * 0.03, 0.03, z], [s * 0.057, -0.03, z], 0.01)
+        beam(arm, cream, [s * 0.058, -0.03, z], [s * 0.04, -0.3, z], 0.01)
+        beam(elbow, cream, [s * 0.041, 0.02, z], [s * 0.029, -0.235, z], 0.01)
       }
-    form(elbow, skin, [
-      [-0.421, 0.024, 0.038],
-      [-0.374, 0.042, 0.056],
-      [-0.328, 0.037, 0.056],
-      [-0.283, 0.033, 0.041],
-    ])
-    if (granny) {
-      for (const z of [-0.061, 0.061]) beam(elbow, cream, [0, -0.37, 0], [0, -0.512, z], 0.011)
-      form(elbow, s === 1 ? 0x347380 : 0xc88942, [
-        [-0.795, 0.104, 0.133],
-        [-0.541, 0.092, 0.127],
-        [-0.475, 0.032, 0.084],
+    // Hand hangs palm-in: thin across x, a palm's width along z, fingers curled
+    // slightly forward, thumb in front.
+    const hand = limb * (female ? 0.94 : 1)
+    form(
+      elbow,
+      look.skin,
+      widen(
+        [
+          [-0.425, 0.006, 0.012, -0.01],
+          [-0.408, 0.012, 0.029, -0.007],
+          [-0.365, 0.015, 0.037, -0.003],
+          [-0.325, 0.017, 0.039],
+          [-0.27, 0.017, 0.036],
+          [-0.235, 0.021, 0.026],
+        ],
+        hand,
+      ),
+      0,
+      true,
+    )
+    form(
+      elbow,
+      look.skin,
+      widen(
+        [
+          [-0.325, 0.006, 0.007, -0.042],
+          [-0.3, 0.01, 0.011, -0.04],
+          [-0.26, 0.011, 0.013, -0.031],
+        ],
+        hand,
+      ),
+      -s * 0.004,
+      true,
+    )
+    if (look.bags) {
+      for (const z of [-0.06, 0.06]) beam(elbow, cream, [0, -0.35, 0], [0, -0.49, z], 0.011)
+      form(elbow, look.bags[s === 1 ? 0 : 1], [
+        [-0.765, 0.104, 0.133],
+        [-0.511, 0.092, 0.127],
+        [-0.445, 0.032, 0.084],
       ])
     }
-    return { leg, shin, arm, elbow, s, shade }
+    return { leg, shin, foot, arm, elbow, s, shade }
   })
-  if (!hero) root.scale.setScalar(granny ? 0.91 : 0.975)
+  root.scale.setScalar(look.height)
   return {
     root,
-    animate(t: number, stride = 0, riding = false, airborne = false, sitting = false) {
-      body.position.y =
-        0.004 * Math.sin(t * 2 + id) + Math.abs(stride) * 0.035 + (riding ? 0.187 : sitting ? -0.27 : 0)
-      torso.rotation.y = stride * 0.113
-      head.rotation.y = -stride * 0.1 + Math.sin(t * 0.81 + id) * 0.073
-      for (const { leg, shin, arm, elbow, s, shade } of joints) {
-        const phase = s * stride
-        leg.rotation.x = sitting ? 1.35 : riding ? s * 0.187 + 0.082 : phase * 0.64 + 0.055 + s * 0.071
-        leg.position.x = s * (riding ? 0.047 : 0.113)
-        leg.rotation.z = riding ? 0 : s * 0.04
-        shade.visible = !riding && !airborne && !sitting
-        shade.position.x = s * 0.142
-        shade.position.z = -0.056 - leg.rotation.x * 0.7
-        shin.rotation.x = sitting ? -1.35 : riding ? -0.12 : -0.072 - Math.max(0, -phase) * 0.53
-        arm.rotation.x = sitting ? 0.4 : riding ? 0.87 : -phase * 0.52 - 0.104 + s * 0.046
-        arm.rotation.z = s * (riding ? 0.21 : 0.123 + 0.031 * Math.cos(t * 1.42))
-        elbow.rotation.x = sitting ? 0.9 : riding ? 0.65 : 0.234 + Math.abs(phase) * 0.31
+    look,
+    // `phase` is the gait cycle in radians (one stride per 2π, right foot
+    // forward at π/2); `amount` scales it from standing (0) through walking
+    // (about 0.5) to running (above 0.75).
+    animate(t: number, phase = 0, amount = 0, riding = false, airborne = false, sitting = false) {
+      if (riding || sitting) {
+        body.position.set(0, 0.004 * Math.sin(t * 2 + id) + (riding ? 0.187 : -0.33), 0)
+        body.rotation.y = torso.rotation.y = torso.rotation.x = 0
+        torso.position.set(0, 0, 0)
+        head.rotation.set(0, Math.sin(t * 0.81 + id) * 0.073, 0)
+        for (const { leg, shin, foot, arm, elbow, s, shade } of joints) {
+          leg.rotation.set(sitting ? 1.35 : s * 0.187 + 0.082, 0, 0)
+          leg.position.x = s * (riding ? 0.06 : hipX + 0.006)
+          shin.rotation.x = sitting ? -1.35 : -0.12
+          foot.rotation.x = sitting ? 0 : 0.04
+          shade.visible = false
+          arm.rotation.x = sitting ? 0.4 : 0.87
+          arm.rotation.z = s * (riding ? 0.2 : 0.075)
+          elbow.rotation.x = sitting ? 0.9 : 0.65
+        }
+        return
       }
+      const run = T.MathUtils.clamp((amount - 0.75) / 0.35, 0, 1),
+        // A jump holds one knee up, mid-stride.
+        a = airborne ? 0.5 : amount * 0.6,
+        cycle = airborne ? 1.2 : phase,
+        still = 1 - Math.min(1, a * 4)
+      // Hips turn with the leading leg, shoulders against it, and the body
+      // rides over the planted foot.
+      const lean = 0.03 + run * 0.13 + (look.old ? 0.08 : 0)
+      const pelvis = a * 0.2 * Math.sin(cycle)
+      body.rotation.y = pelvis
+      torso.rotation.y = -a * 0.45 * Math.sin(cycle - 0.2)
+      torso.rotation.x = -lean
+      torso.position.set(
+        0,
+        0.95 * (1 - Math.cos(lean)) + 0.003 * Math.sin(t * 1.7 + id),
+        0.95 * Math.sin(lean),
+      )
+      head.rotation.set(
+        lean * 0.8,
+        -(pelvis + torso.rotation.y) * 0.9 + Math.sin(t * 0.81 + id) * 0.073 * (0.4 + still * 0.6),
+        0,
+      )
+      let reach = 0
+      for (const { leg, shin, foot, arm, elbow, s, shade } of joints) {
+        const turn = cycle + (s > 0 ? 0 : Math.PI)
+        // Swing: the foot leaves the ground just before the leg passes behind
+        // the hip, the knee folds, then straightens for the heel strike.
+        const swing = airborne ? 0.4 + s * 0.3 : Math.max(0, Math.cos(turn + 0.35)) ** 1.5
+        const hip = a * Math.sin(turn) + 0.04 + run * 0.12 + s * 0.03 * still
+        // Runners land on a bent knee, under the body rather than out in front.
+        const knee =
+          0.06 + Math.min(1.9, a * 2.6 * (1 + 0.4 * run)) * swing + run * 0.55 * Math.max(0, Math.sin(turn))
+        leg.rotation.set(hip, 0, s * 0.03)
+        leg.position.x = s * (hipX + 0.006)
+        shin.rotation.x = -knee
+        foot.rotation.x = -(hip - knee) * (1 - swing)
+        reach = Math.max(reach, THIGH * Math.cos(hip) + ANKLE * Math.cos(hip - knee) + SHIN - ANKLE)
+        shade.visible = !airborne
+        shade.position.x = s * (hipX + 0.03)
+        shade.position.z = -(THIGH * Math.sin(hip) + ANKLE * Math.sin(hip - knee)) - 0.05
+        // Arms trail the opposite leg slightly and bend more as they come forward.
+        const sway = Math.sin(turn - 0.25)
+        arm.rotation.x = -Math.min(a, 0.4) * (0.8 + 0.4 * run) * sway + lean + 0.03
+        arm.rotation.z = s * (0.07 + 0.08 * run + 0.015 * Math.cos(t * 1.42))
+        elbow.rotation.x = 0.2 + run * 1.2 + a * 0.6 * (1 - run) * Math.max(0, -sway)
+      }
+      body.position.set(
+        -Math.min(a, 0.4) * 0.05 * (1 - run * 0.7) * (female ? 1.3 : 1) * Math.cos(cycle),
+        (airborne ? 0 : (reach - HIP) * (1 - run * 0.6)) +
+          run * 0.025 * (1 - Math.cos(2 * cycle)) +
+          0.004 * Math.sin(t * 2 + id),
+        0,
+      )
     },
   }
 }
