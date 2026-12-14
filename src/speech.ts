@@ -108,14 +108,37 @@ export function passersby(talk: ReturnType<typeof speech>, crowd: () => Speaker[
     greeted = new WeakSet<Speaker>(),
     recent: string[] = []
   let calm = 0
+  // A shouter (Kamil) calls out from further away and keeps going while the
+  // player lingers, working through his own lines before repeating any.
+  const unsaid = new WeakMap<Speaker, string[]>()
+  function shout(who: Speaker, lines: string[]) {
+    let left = unsaid.get(who)
+    if (!left?.length) unsaid.set(who, (left = [...lines].sort(() => Math.random() - 0.5)))
+    return left.pop()!
+  }
   return (t: number, from: Point, floor: number, riding: boolean, skip: (who: Speaker) => boolean) => {
     for (const who of [...people, ...crowd()]) {
       const d = distance(who.pos, from),
-        stranger = !people.includes(who as Resident)
-      if (d > 6.5) greeted.delete(who)
-      if (greeted.has(who) || d > 4.2 || t < (next.get(who) ?? 0) || Math.abs(who.floor - floor) > 1.9)
+        stranger = !people.includes(who as Resident),
+        shouts = stranger ? undefined : (who as Resident).shouts
+      if (d > (shouts ? 12 : 6.5)) {
+        greeted.delete(who)
+        if (shouts) next.delete(who)
+      }
+      if (
+        (greeted.has(who) && !shouts) ||
+        d > (shouts ? 8 : 4.2) ||
+        t < (next.get(who) ?? 0) ||
+        Math.abs(who.floor - floor) > 1.9
+      )
         continue
       if (skip(who) || talk.speaking() || (stranger && t < calm)) continue
+      // Fresh approach: shout at once. Lingering: again every 12–20 s.
+      if (shouts) {
+        next.set(who, t + 12 + Math.random() * 8)
+        void talk.say(who, shout(who, shouts), 1)
+        continue
+      }
       greeted.add(who)
       next.set(who, t + 20 + Math.random() * 20)
       if (stranger && Math.random() < 0.5) continue

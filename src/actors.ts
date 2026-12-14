@@ -84,6 +84,40 @@ export const people = [
       'Mąż woła z parkingu, żebym i jemu coś wzięła. No to wzięłam. Serwetki.',
     ],
   },
+  {
+    // Always in front of the shop at Lelewela 3a. Heroes III, black holes and
+    // maps, whether anyone asked or not.
+    name: 'Kamil',
+    pos: [1264.2, -931.2] as Point,
+    floor: land([1264.2, -931.2]),
+    color: 0x5a6b3a,
+    glasses: true,
+    lines: [
+      'Dobra, słuchaj, bo to ważne. W Heroes trzecich Czarne Smoki są odporne na wszystkie czary. Na wszystkie! Rzucasz Armagedon, cała armia wroga płonie, a twoje smoki stoją i patrzą. To nie jest strategia. To jest fizyka.',
+      'Wiesz, że czas na satelitach GPS płynie szybciej niż u nas, na Lelewela? Około trzydziestu ośmiu mikrosekund na dobę. Jakby tego nie poprawiali, telefon by cię po jednym dniu wysłał jakieś dziesięć kilometrów za Wąchock.',
+      'Obeliski! Każdy odkrywa kawałek mapy do Graala. Ludzie biegają po całej mapie, a ja ci mówię: zbuduj Graala i masz pięć tysięcy złota dziennie i połowę jednostek więcej co tydzień. Policzyłem. Dwa razy.',
+      'Gwiazda neutronowa. Łyżeczka tej materii waży kilka miliardów ton. Łyżeczka! Nawet Behemot by tego nie podniósł. Sprawdzałem statystyki, nie podniósłby.',
+      'Archanioł i Arcydiabeł się nienawidzą. Plus pięćdziesiąt procent obrażeń, jak się spotkają. Ja to rozumiem, bo ja tak samo mam z ludźmi, co mówią, że Ziemia jest płaska.',
+      'Mapa w szkole kłamie. Grenlandia wygląda jak Afryka, a Afryka jest od niej czternaście razy większa. To przez rzut Merkatora. Nikt o tym nie mówi! No, poza mną. Teraz.',
+    ],
+    // Shouted whenever the player passes within earshot.
+    shouts: [
+      'Ej! Byłeś kiedyś w Utopii Smoków? Cztery rodzaje smoków pilnują skarbu. Nie idź tam bez Archaniołów!',
+      'Ej, ty! Wiesz, czemu Czarne Smoki i Armagedon to najlepsze combo w Heroes? Chodź, wytłumaczę!',
+      'Czytałem wczoraj o czarnych dziurach! Jak tam wpadniesz, to cię rozciąga jak makaron. To się naprawdę nazywa spaghettyfikacja!',
+      'Hej! Światło ze Słońca leci do nas osiem minut i dwadzieścia sekund. Czyli Słońce, które widzisz, to już przeszłość!',
+      'Psst! Nekromancja na ekspercie plus wzmacniacz nekromancji. Każda bitwa i masz więcej szkieletów. Po paru miesiącach tysiące. Tysiące!',
+      'Ej! Miesiąc Zarazy w Heroes zabiera połowę jednostek do kupienia. Połowę! Zawsze kupuj wszystko przed pierwszym dniem miesiąca!',
+      'Słuchaj! Behemoty obniżają obronę wroga o czterdzieści procent, a Prastare Behemoty o osiemdziesiąt. Ludzie tego nie doceniają!',
+      'Ej! Starachowice leżą na pięćdziesiątym pierwszym równoleżniku. Sprawdzałem na mapie. Tej prawdziwej, nie w Heroes!',
+      'Hej! Wiesz, że Mutare piła smoczą krew i stała się pół-smokiem? Ja bym też chciał, ale tylko na weekendy.',
+      'Ej! Jakbyś miał mrówkę wielkości Behemota, to by się udusiła. Prawo kwadratu i sześcianu! Biologia to matematyka!',
+      'Hej! Solmyr ma specjalizację w łańcuchu błyskawic. Najlepszy bohater. Nie dyskutuj, policzyłem obrażenia!',
+      'Psst! Jebus Cross w HotA to najlepszy szablon mapy. Środek jest najbogatszy, ale strażnicy tam są straszni!',
+      'Ej! Zero absolutne to minus dwieście siedemdziesiąt trzy i piętnaście setnych stopnia. U nas w zimie na przystanku czasem blisko!',
+      'Hej, ty! Problem Monty Halla! Trzy drzwi, zawsze zmieniaj wybór. Szansa rośnie z jednej trzeciej do dwóch trzecich. Nikt mi nie wierzy!',
+    ],
+  },
 ]
 const black = 0x191b1a,
   denim = 0x36445a,
@@ -170,7 +204,8 @@ function clubPrint(body: T.Group) {
 
 export function character(scene: T.Scene, id = -1) {
   const hero = id < 0,
-    granny = id === 0
+    granny = id === 0,
+    specs = granny || (!hero && !!people[id].glasses)
   const jacket = hero ? 0x164b3c : people[id].color,
     hair = granny ? 0xb2a798 : 0x251d1a
   const root = group(scene),
@@ -262,7 +297,7 @@ export function character(scene: T.Scene, id = -1) {
       ],
       s * 0.106,
     )
-    box(head, black, s * 0.042, 0.125, -0.107, granny ? 0.079 : 0.025, granny ? 0.049 : 0.01, 0.008)
+    box(head, black, s * 0.042, 0.125, -0.107, specs ? 0.079 : 0.025, specs ? 0.049 : 0.01, 0.008)
     box(head, hair, s * 0.042, 0.147, -0.107, 0.049, 0.009, 0.008)
     const leg = group(body, [s * 0.103, 0], 0, 0.865)
     const shin = group(leg, [0, 0], 0, -0.406)
