@@ -16,8 +16,15 @@ export function gameAudio(button: HTMLElement) {
   const synth = window.speechSynthesis
   synth?.getVoices() // Local fallback for new lines that don't have a recording yet.
 
+  // iOS mutes Web Audio with the ring/silent switch unless the page claims media playback (iOS 17+).
+  const session = (navigator as { audioSession?: { type: string } }).audioSession
+  if (session) session.type = 'playback'
+
   let primed = false
   function unlock() {
+    // Mobile browsers only start sound from a gesture that grants user activation:
+    // a touch's pointerdown doesn't, its pointerup/touchend/click do.
+    if (navigator.userActivation && !navigator.userActivation.isActive) return
     // iOS only lets speech start from a gesture; prime it so later resident lines can play.
     if (!primed && audible() && window.SpeechSynthesisUtterance) {
       primed = true
@@ -33,9 +40,8 @@ export function gameAudio(button: HTMLElement) {
       // Gameplay and system speech still work if Web Audio is unavailable.
     }
   }
-  window.addEventListener('keydown', unlock)
-  window.addEventListener('pointerdown', unlock)
-  window.addEventListener('pointerup', unlock)
+  for (const type of ['keydown', 'pointerdown', 'pointerup', 'touchend', 'click'])
+    window.addEventListener(type, unlock, { capture: true })
 
   function ping(frequency: number, duration = 0.16) {
     if (!audible() || !ctx) return
