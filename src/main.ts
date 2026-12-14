@@ -350,16 +350,85 @@ function init() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && overlay.hidden && atlas.hidden) pause()
   })
+  let lookX = 0,
+    lookY = 0
   canvas.onpointerdown = (e) => {
     dragging = true
+    lookX = e.clientX
+    lookY = e.clientY
     canvas.setPointerCapture(e.pointerId)
   }
   canvas.onlostpointercapture = () => (dragging = false)
   canvas.onpointermove = (e) => {
+    const dx = e.clientX - lookX,
+      dy = e.clientY - lookY
+    lookX = e.clientX
+    lookY = e.clientY
     if (!dragging || !overlay.hidden) return
-    yaw -= e.movementX * 0.0046
-    pitch = T.MathUtils.clamp(pitch + e.movementY * 0.003, -0.06, 1.04)
+    yaw -= dx * 0.0046
+    pitch = T.MathUtils.clamp(pitch + dy * 0.003, -0.06, 1.04)
   }
+  const stick = el('stick'),
+    knob = stick.querySelector('i')!
+  let stickPointer = -1,
+    stickX = 0,
+    stickY = 0
+  function setStick(dx: number, dy: number) {
+    const max = 40,
+      len = Math.hypot(dx, dy),
+      clamped = Math.min(len, max)
+    knob.setAttribute(
+      'style',
+      len ? `transform:translate(${(dx / len) * clamped}px,${(dy / len) * clamped}px)` : '',
+    )
+    keys.delete('KeyW')
+    keys.delete('KeyA')
+    keys.delete('KeyS')
+    keys.delete('KeyD')
+    keys.delete('ShiftLeft')
+    if (len < 10) return
+    const deg = (Math.atan2(dy, dx) * 180) / Math.PI
+    if (deg > -112.5 && deg < -22.5) keys.add('KeyW')
+    if (deg > 67.5 || deg < -157.5) keys.add('KeyA')
+    if (deg > 22.5 && deg < 112.5) keys.add('KeyS')
+    if (deg > -67.5 && deg < 67.5) keys.add('KeyD')
+    if (len > max * 0.72) keys.add('ShiftLeft')
+  }
+  stick.addEventListener('pointerdown', (e) => {
+    stickPointer = e.pointerId
+    stick.setPointerCapture(e.pointerId)
+    const r = stick.getBoundingClientRect()
+    stickX = r.left + r.width / 2
+    stickY = r.top + r.height / 2
+    setStick(e.clientX - stickX, e.clientY - stickY)
+  })
+  stick.addEventListener('pointermove', (e) => {
+    if (e.pointerId === stickPointer) setStick(e.clientX - stickX, e.clientY - stickY)
+  })
+  const releaseStick = (e: PointerEvent) => {
+    if (e.pointerId === stickPointer) {
+      stickPointer = -1
+      setStick(0, 0)
+    }
+  }
+  stick.addEventListener('pointerup', releaseStick)
+  stick.addEventListener('pointercancel', releaseStick)
+  stick.addEventListener('lostpointercapture', releaseStick)
+  el('jumpBtn').addEventListener('pointerdown', () => {
+    if (!overlay.hidden || !atlas.hidden) return
+    if (height === 0) {
+      vY = 5.6
+      audio.ping(350)
+    }
+  })
+  el('rideBtn').addEventListener('pointerdown', () => {
+    if (!overlay.hidden || !atlas.hidden) return
+    toggleRide()
+  })
+  el('talkBtn').addEventListener('pointerdown', () => {
+    if (!overlay.hidden || !atlas.hidden) return
+    talk()
+  })
   const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
   function move(dt: number) {
     elapsed += dt
