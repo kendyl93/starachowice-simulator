@@ -590,11 +590,11 @@ export function traffic(scene: T.Scene) {
       paint.instanceColor!.needsUpdate = true
     }
   }
-  // Nearest cars first, for the traffic voices.
+  // Nearest cars first, for the traffic voices and the distant hum.
   const nearby = ([x, z]: Point): Pose[] =>
     cars
       .map((c) => [Math.hypot(c.x - x, c.z - z), c] as const)
-      .filter(([d]) => d < 45)
+      .filter(([d]) => d < 220)
       .sort((a, b) => a[0] - b[0])
       .map(([, c]) => c)
   return Object.assign(update, { near, blocks, nearby })
