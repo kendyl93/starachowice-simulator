@@ -467,7 +467,10 @@ function init() {
       len = Math.hypot(dx, dy),
       clamped = Math.min(len, max)
     // At the wheel the stick is analog: across steers, up and down are gas and brake.
-    analog = len < 10 ? [0, 0] : [(dx / len) * (clamped / max), (-dy / len) * (clamped / max)]
+    // Steering eases in, so a small nudge holds a gentle curve and full lock needs the rim.
+    const across = (dx / len) * (clamped / max),
+      steer = Math.sign(across) * Math.max(0, (Math.abs(across) - 0.12) / 0.88) ** 2
+    analog = len < 10 ? [0, 0] : [steer, (-dy / len) * (clamped / max)]
     knob.setAttribute(
       'style',
       len ? `transform:translate(${(dx / len) * clamped}px,${(dy / len) * clamped}px)` : '',
