@@ -4,7 +4,7 @@ import { character, people, scooter } from './actors'
 import { group } from './art'
 import { gameAudio } from './audio'
 import { belfry } from './bells'
-import { cars } from './car'
+import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
 import { sunlight } from './environment'
 import {
   angle,
@@ -29,7 +29,7 @@ import {
 import { pedestrians } from './pedestrians'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
-import { traffic } from './traffic'
+import { traffic, type Pose } from './traffic'
 import { world } from './world'
 
 const el = (id: string) => document.getElementById(id)!
@@ -71,7 +71,10 @@ function init() {
   const player = character(scene),
     ride = scooter(scene)
   const tyreShadows = ride.children.filter((m) => m.name === 'tyre-shadow')
+  let thrown: Fling | undefined
   function park(p: Point, yaw: number, y: number) {
+    thrown = undefined
+    ride.rotation.z = 0
     const parked = offset(p, yaw, 1.74, 1.54)
     ride.position.set(parked[0], elevation(parked, y), parked[1])
     ride.rotation.y = yaw + 0.83
@@ -339,8 +342,21 @@ function init() {
     audio.ping(520)
     notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica', 2.6)
   }
+  // The car throws people and the parked scooter aside; at a crawl it just pushes the scooter.
+  function kick(c: Pose) {
+    const at: Point = [ride.position.x, ride.position.z],
+      fast = Math.abs(c.speed) > KNOCK
+    let flew = life.knock(c)
+    if (!riding && gap(c, at) < 0.55) {
+      if (fast && !thrown) flew++
+      thrown = fling(c, at, fast ? 0.55 : 0)
+    }
+    return flew
+  }
   function toggleRide() {
     if (height > 0.01) return
+    thrown = undefined
+    ride.rotation.z = 0
     riding = !riding
     speed = 0
     if (!riding) {
@@ -481,10 +497,18 @@ function init() {
     const boost = !exhausted && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
     yaw -= (axis('ArrowRight', 'ArrowLeft') * 2.4 + (riding ? x * 1.97 : 0)) * dt
     pitch = T.MathUtils.clamp(pitch + axis('ArrowDown', 'ArrowUp') * dt, -0.06, 1.04)
+    // A knocked scooter tumbles, slides and stays where it settles.
+    if (thrown) {
+      const p = fly(thrown, [ride.position.x, ride.position.z], dt),
+        roll = Math.atan2(Math.sin(ride.rotation.z), Math.cos(ride.rotation.z))
+      ride.position.set(p[0], elevation(p, ride.position.y - thrown.h) + thrown.h, p[1])
+      ride.rotation.y += thrown.turn * dt * (thrown.h > 0 ? 1 : thrown.rest ? 0 : 0.4)
+      ride.rotation.z = thrown.h > 0 ? thrown.spin : T.MathUtils.damp(roll, 0, 10, dt)
+      if (thrown.rest && Math.abs(ride.rotation.z) < 0.01) thrown = undefined
+    }
     if (car.driving()) {
       const [steer, gas] = stickPointer >= 0 ? analog : [x, z]
-      const others: Point[] = [[ride.position.x, ride.position.z], ...people.map((_, i) => life.pose(i).p)]
-      const travelled = car.drive(dt, gas, steer, keys.has('Space'), others)
+      const travelled = car.drive(dt, gas, steer, keys.has('Space'), kick)
       position = car.at()
       floor = car.floor()
       speed = car.speed()
@@ -573,6 +597,7 @@ function init() {
       root.visible = i !== 0 || !racing()
       root.position.set(p[0], people[i].floor + 0.03, p[1])
       root.rotation.y = yaw
+      life.tip(i, root)
       animate(elapsed, stride)
       label(
         markers[i],

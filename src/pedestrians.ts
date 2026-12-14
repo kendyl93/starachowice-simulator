@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { character, people } from './actors'
+import { fling, fly, gap, KNOCK, type Fling } from './car'
 import {
   angle,
   boundary,
@@ -18,7 +19,7 @@ import {
   type Point,
 } from './geo'
 import type { Speaker, speech } from './speech'
-import type { traffic } from './traffic'
+import type { Pose, traffic } from './traffic'
 
 // Everyday small talk between residents, 2–4 lines, speakers alternating.
 const exchanges = [
@@ -124,6 +125,10 @@ const jackets = [
 const pants = [0x322f31, 0x36445a, 0x4a4238, 0x2a3440, 0x5a5a5a, 0x6b5a46]
 const hairs = [0x251d1a, 0x4a3426, 0x6b4a2e, 0x8c8278, 0x1a1414, 0x9a6a3a]
 const skins = [0xbc815d, 0xc99070, 0xa8714f, 0xd4a07c]
+// Said once back on their feet after the player's car knocked them over.
+const annoyed = ['Ej!', 'Uważaj, panie!', 'Gdzie pan patrzy?!', 'No żesz…', 'Prawo jazdy z chipsów?']
+// Flight, then a moment lying on the back, then up again. `tilt` tips the body over.
+type Knock = { f: Fling; from: Point; lie: number; tilt: number }
 const any = <V>(list: V[]) => list[Math.floor(Math.random() * list.length)]
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const norm = (x: number, z: number): Point => {
@@ -273,6 +278,7 @@ type Walker = Speaker & {
   free: number
   road: boolean
   inside: boolean
+  knock?: Knock
 }
 
 // Generic residents walking the OSM footways and sidewalks near the player.
@@ -300,6 +306,8 @@ export function pedestrians(
     stride: 0,
     free: 0,
     still: !clear(r.pos),
+    knock: undefined as Knock | undefined,
+    back: [] as Point[],
   }))
   const partners = new Map<Speaker, Speaker>()
   const road: Point[] = []
@@ -315,7 +323,57 @@ export function pedestrians(
     level = 0,
     seen: Point = [0, 0],
     recent: number[] = []
-  movers.push((p) => walkers.some((w) => !w.inside && distance(w.pos, p) < 0.5))
+  movers.push(
+    (p, thrown) => !thrown && walkers.some((w) => !w.inside && !w.knock && distance(w.pos, p) < 0.5),
+  )
+
+  // The player's car: fast enough and people fly aside, slower and they step out of the way.
+  // Returns how many flew. Krysia is left alone, so the race always finds her in place.
+  function knock(c: Pose) {
+    let flew = 0
+    const hit = (p: Point): Knock | Point | undefined => {
+      const g = gap(c, p)
+      if (g > 0.3) return
+      if (Math.abs(c.speed) > KNOCK)
+        return (flew++, { f: fling(c, p), from: p, lie: 1.2 + Math.random(), tilt: 0 })
+      const s = Math.sin(c.yaw),
+        k = Math.cos(c.yaw),
+        side = Math.sign((p[0] - c.x) * k - (p[1] - c.z) * s) || 1
+      const q: Point = [p[0] + k * side * (0.36 - g), p[1] - s * side * (0.36 - g)]
+      return clear(q) ? q : undefined
+    }
+    for (const w of walkers) {
+      if (w.knock) continue
+      const r = hit(w.pos)
+      if (r && 'f' in r) {
+        leave(w)
+        w.knock = r
+      } else if (r) w.pos = r
+    }
+    homes.forEach((h, i) => {
+      if (!i || h.knock) return
+      const r = hit(h.p)
+      if (r && 'f' in r) [h.knock, h.back] = [r, [r.from, people[i].pos]]
+      else if (r) h.p = r
+    })
+    return flew
+  }
+  // Advance a knocked body; true once it is back on its feet.
+  function tumble(k: Knock, at: { pos: Point; floor: number }, dt: number) {
+    if (!k.f.rest) {
+      at.pos = fly(k.f, at.pos, dt)
+      at.floor = elevation(at.pos, at.floor)
+      k.tilt = k.f.h > 0 ? wrap(k.f.spin) : T.MathUtils.damp(k.tilt, -Math.PI / 2, 9, dt)
+      return false
+    }
+    k.lie -= dt
+    k.tilt = T.MathUtils.damp(k.tilt, k.lie > 0 ? -Math.PI / 2 : 0, k.lie > 0 ? 9 : 6, dt)
+    return k.lie < -0.7
+  }
+  function pose(root: T.Object3D, k: Knock | undefined) {
+    root.position.y += k?.f.h ?? 0
+    root.rotation.x = k?.tilt ?? 0
+  }
 
   // Corner at the far node of the current edge: a mitre when staying on the
   // same side, two points (a crossing) when switching sides or turning back.
@@ -553,6 +611,24 @@ export function pedestrians(
   function residents(dt: number) {
     people.forEach((r, i) => {
       const h = homes[i]
+      if (h.knock) {
+        const at = { pos: h.p, floor: r.floor }
+        if (tumble(h.knock, at, dt)) h.knock = undefined
+        h.p = at.pos
+        return
+      }
+      // Back home after a knock: retrace the flight, then the last step to the spot.
+      if (h.back.length) {
+        const len = Math.min(distance(h.p, h.back[0]), 1.3 * dt),
+          yaw = angle(h.p, h.back[0])
+        h.yaw += wrap(yaw - h.yaw) * Math.min(1, dt * 6)
+        h.p = offset(h.p, yaw, 0, len)
+        h.step += len * 3
+        h.stride = T.MathUtils.damp(h.stride, Math.sin(h.step) * 0.5, 12, dt)
+        if (distance(h.p, h.back[0]) < 0.02) h.back.shift()
+        if (!h.back.length) h.to = [...h.p]
+        return
+      }
       if (!i) {
         h.p = r.pos
         h.yaw = angle(r.pos, player)
@@ -627,7 +703,17 @@ export function pedestrians(
       if (w.road) road.push(w.pos)
       w.inside = distance(w.pos, from) < 0.5
       let moved = 0
-      if (w.chat) w.yaw += wrap(angle(w.pos, w.chat.pos) - w.yaw) * Math.min(1, dt * 5)
+      if (w.knock) {
+        const k = w.knock
+        const lying = k.f.rest && k.lie > 0
+        if (tumble(k, w, dt)) {
+          w.knock = undefined
+          w.pts.unshift(k.from)
+          w.stuck = 0
+        }
+        if (!lying && k.f.rest && k.lie > 0 && !busy() && !chatter.speaking(w) && Math.random() < 0.7)
+          void chatter.say(w, any(annoyed), 0.8)
+      } else if (w.chat) w.yaw += wrap(angle(w.pos, w.chat.pos) - w.yaw) * Math.min(1, dt * 5)
       else if (chatter.speaking(w)) w.yaw += wrap(angle(w.pos, from) - w.yaw) * Math.min(1, dt * 5)
       else if (w.sit > 0) {
         if ((w.sit -= dt) <= 0) leave(w)
@@ -641,7 +727,8 @@ export function pedestrians(
       const { root, animate } = w.model
       root.position.set(w.pos[0], w.floor + 0.03, w.pos[1])
       root.rotation.y = w.yaw
-      animate(t, w.stride, false, false, w.sit > 0)
+      pose(root, w.knock)
+      animate(t, w.knock ? 0 : w.stride, false, false, w.sit > 0)
     }
     residents(dt)
     strike()
@@ -652,6 +739,9 @@ export function pedestrians(
     road,
     crowd: () => walkers as Speaker[],
     pose: (i: number) => homes[i],
+    // Lift and tip a named resident's model while knocked over.
+    tip: (i: number, root: T.Object3D) => pose(root, homes[i].knock),
+    knock,
     busy: (who: Speaker) => talking || partners.has(who),
   }
 }

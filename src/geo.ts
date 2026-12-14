@@ -152,13 +152,14 @@ export function boundary([x, z]: Point) {
 }
 // Benches pedestrians can sit on: centre and the yaw a sitter faces.
 export const seats: { p: Point; yaw: number }[] = []
-// Moving obstacles such as traffic register a hit test here.
-export const movers: ((p: Point) => boolean)[] = []
-export function canMove(p: Point, previous?: number) {
+// Moving obstacles such as traffic register a hit test here. `thrown` is true for the
+// player's car and things it knocks, which pass through walkers.
+export const movers: ((p: Point, thrown: boolean) => boolean)[] = []
+export function canMove(p: Point, previous?: number, thrown = false) {
   return (
     !boundary(p) &&
     !solid(p) &&
-    !movers.some((hit) => hit(p)) &&
+    !movers.some((hit) => hit(p, thrown)) &&
     !inWater(p) &&
     (previous === undefined || Math.abs(elevation(p, previous) - previous) < 0.38)
   )

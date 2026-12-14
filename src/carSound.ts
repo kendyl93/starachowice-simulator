@@ -39,12 +39,13 @@ export function carSound(ctx: AudioContext) {
   tyres.connect(road).connect(roar).connect(ctx.destination)
   tyres.start()
 
-  function thud(strength: number) {
+  // A wall at speed thuds low; a soft thump (higher pitch) is someone knocked aside.
+  function thud(strength: number, pitch = 110) {
     const t = ctx.currentTime
     const pulse = ctx.createOscillator(),
       amp = ctx.createGain()
-    pulse.frequency.setValueAtTime(110, t)
-    pulse.frequency.exponentialRampToValueAtTime(38, t + 0.16)
+    pulse.frequency.setValueAtTime(pitch, t)
+    pulse.frequency.exponentialRampToValueAtTime(pitch * 0.35, t + 0.16)
     amp.gain.setValueAtTime(0, t)
     amp.gain.linearRampToValueAtTime(0.05 + strength * 0.2, t + 0.005)
     amp.gain.exponentialRampToValueAtTime(0.00001, t + 0.22)
@@ -64,9 +65,11 @@ export function carSound(ctx: AudioContext) {
       const firing = rpm / 30
       for (const { osc, ratio } of voices) osc.frequency.setTargetAtTime(firing * ratio, t, 0.03)
       tone.frequency.setTargetAtTime(180 + rpm * 0.09 + load * 700, t, 0.06)
-      bus.gain.setTargetAtTime(0.045 + load * 0.05, t, 0.08)
+      // Idle sits low; the engine only comes forward under load and high revs.
+      const revs = Math.min(1, Math.max(0, (rpm - 850) / 5300))
+      bus.gain.setTargetAtTime(0.011 + revs * 0.008 + load * 0.026, t, 0.08)
       road.frequency.setTargetAtTime(220 + speed * 14, t, 0.1)
-      roar.gain.setTargetAtTime(Math.min(1, speed / 25) * 0.09, t, 0.12)
+      roar.gain.setTargetAtTime(Math.min(1, speed / 25) * 0.045, t, 0.12)
     },
     { thud },
   )

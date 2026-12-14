@@ -62,8 +62,8 @@ export function gameAudio(button: HTMLElement) {
     if (rpm) engine ??= carSound(ctx)
     engine?.(rpm, load, speed)
   }
-  function thud(strength: number) {
-    if (ctx && audible()) engine?.thud(strength)
+  function thud(strength: number, pitch?: number) {
+    if (ctx && audible()) engine?.thud(strength, pitch)
   }
 
   // Ambient: call every frame with the player's distance to the church.

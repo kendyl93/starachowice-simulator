@@ -43,8 +43,10 @@ const outline: Point[] = [
   ),
 ]
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+// Above this the car knocks people and the scooter flying; below it nudges them aside.
+export const KNOCK = 6 / 3.6
 // How far p is from the car body; zero inside.
-function gap(c: { x: number; z: number; yaw: number }, [x, z]: Point) {
+export function gap(c: { x: number; z: number; yaw: number }, [x, z]: Point) {
   const dx = x - c.x,
     dz = z - c.z,
     s = Math.sin(c.yaw),
@@ -66,6 +68,45 @@ function settle(o: T.Object3D, [x, z]: Point, yaw: number, floor: number, pitch 
     Math.atan2(h(TRACK / 2, 0) - h(-TRACK / 2, 0), TRACK) + roll,
     'YXZ',
   )
+}
+
+// Something the car knocks flies off like a leaf: thrown along and out to the side it was hit
+// on, with lift and a spin, then bounces, slides to rest and stays. Blocked moves bounce back,
+// so it never ends up in a wall, a car or the water.
+export type Fling = { v: Point; vy: number; h: number; spin: number; turn: number; rest: boolean }
+export function fling(c: Pose, [x, z]: Point, lift = 1): Fling {
+  const s = Math.sin(c.yaw),
+    k = Math.cos(c.yaw),
+    v = Math.abs(c.speed),
+    ahead = Math.sign(c.speed) * v * 0.75
+  const side = Math.sign((x - c.x) * k - (z - c.z) * s) || 1,
+    aside = (1.6 + v * 0.4) * side
+  return {
+    v: [-s * ahead + k * aside, -k * ahead - s * aside],
+    vy: (2.4 + v * 0.3) * lift,
+    h: 0,
+    spin: 0,
+    turn: (Math.random() < 0.5 ? -1 : 1) * (5 + v * 0.5),
+    rest: false,
+  }
+}
+export function fly(f: Fling, p: Point, dt: number): Point {
+  const air = f.h > 0 || f.vy > 0
+  if (air) {
+    f.vy -= 13 * dt
+    f.h += f.vy * dt
+    f.spin += f.turn * dt
+    if (f.h <= 0) [f.h, f.vy] = [0, f.vy < -3 ? -f.vy * 0.3 : 0]
+  }
+  // Light air drag; on the ground, friction slides it to a stop.
+  const speed = Math.hypot(...f.v),
+    slow = air ? speed * 0.5 * dt : 7 * dt
+  f.v = speed > slow ? [f.v[0] * (1 - slow / speed), f.v[1] * (1 - slow / speed)] : [0, 0]
+  f.rest = !f.v[0] && !f.v[1] && !f.h && !f.vy
+  const q: Point = [p[0] + f.v[0] * dt, p[1] + f.v[1] * dt]
+  if (canMove(q, undefined, true)) return q
+  f.v = [-f.v[0] * 0.35, -f.v[1] * 0.35]
+  return p
 }
 
 // The model's wheel cylinders move onto steer and spin pivots; a pale bar shows them turning.
@@ -177,7 +218,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     body = rig(scene, s.model, s.color)
     Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, course: s.yaw, speed: 0, steer: 0, floor: s.floor })
     Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850 })
-    drive(0, 0, 0, false, [])
+    drive(0, 0, 0, false)
   }
   // Park where we stand and return a free spot beside the car, driver's side first.
   // Without `force`, refuse (undefined) when there's no room to get out.
@@ -209,8 +250,15 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
 
   // Bicycle model: the front wheels steer, yaw rate = v·tan(δ)/wheelbase. The direction of
   // travel trails the body by a grip-limited amount, so fast corners and the handbrake slide.
-  // throttle: W +1 … S −1; steer: D +1 … A −1. `others` are people and the scooter to stop for.
-  function drive(dt: number, throttle: number, steer: number, handbrake: boolean, others: Point[]) {
+  // throttle: W +1 … S −1; steer: D +1 … A −1. `knock` throws people and the scooter aside
+  // and returns how many flew; each costs a little speed.
+  function drive(
+    dt: number,
+    throttle: number,
+    steer: number,
+    handbrake: boolean,
+    knock: (c: Pose) => number = () => 0,
+  ) {
     if (!spot || !body) return 0
     const v = c.speed
     let a = 0
@@ -230,13 +278,12 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     c.course = wrap(c.course + slip * Math.min(1, dt * grip))
     c.speed *= 1 - Math.min(1, Math.abs(slip) * dt * 0.8)
 
-    // Sub-steps of at most 15 cm can't cross the 32 cm margin round any wall, car or person.
-    const pinned = others.filter((o) => gap(c, o) < 0.45)
+    // Sub-steps of at most 15 cm can't cross the 32 cm margin round any wall or car.
     const free = (p: Point, yaw: number) =>
       outline.every(([x, z]) => {
         const q = offset(p, yaw, x, -z)
-        return canMove(q, c.floor) && !woodenDeck(q)
-      }) && others.every((o) => pinned.includes(o) || gap({ x: p[0], z: p[1], yaw }, o) >= 0.45)
+        return canMove(q, c.floor, true) && !woodenDeck(q)
+      })
     const dist = c.speed * dt,
       n = Math.ceil(Math.abs(dist) / 0.15)
     for (let j = 0; j < n; j++) {
@@ -264,6 +311,11 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
       if (c.yaw === from) c.course = from
       if (ok[0] !== next) c.speed *= 0.5 + (0.5 * Math.hypot(c.x - here[0], c.z - here[1])) / step
       c.floor = elevation([c.x, c.z], c.floor)
+      const hits = knock({ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed })
+      if (hits) {
+        c.speed *= 0.92 ** hits
+        audio.thud(0.1, 175)
+      }
     }
 
     // Squat under throttle, dive under braking, lean out of corners.
