@@ -50,6 +50,9 @@
         <div id="metres">00000 m</div>
       </div>
       <nav>
+        <button id="online" class="glass" title="Gracze online (Tab)" aria-controls="players" aria-expanded="false" hidden>
+          Online: 1
+        </button>
         <button id="audio" class="glass" title="Wycisz dźwięk" aria-label="Dźwięk" aria-pressed="true">
           <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none">
             <path fill="currentColor" stroke-linejoin="round" d="M3 9h4l5-5v16l-5-5H3Z" />
@@ -66,6 +69,27 @@
         </button>
       </nav>
       <div id="markers"></div>
+      <section id="players" class="glass" aria-label="Gracze online" hidden>
+        <header>
+          <h3>Gracze online</h3>
+          <button id="players-close" type="button" aria-label="Zamknij listę"><kbd>Tab</kbd></button>
+        </header>
+        <ul id="players-list"></ul>
+      </section>
+      <div id="toasts" role="status" aria-live="polite"></div>
+      <div id="chat" hidden>
+        <ol id="chat-log"></ol>
+        <form id="chat-form" hidden>
+          <input
+            id="chat-input"
+            maxlength="200"
+            placeholder="Napisz wiadomość…"
+            aria-label="Wiadomość do wszystkich graczy"
+            autocomplete="off"
+            enterkeyhint="send"
+          />
+        </form>
+      </div>
       <button id="radar" title="Mapa Starachowic (M)">
         <canvas width="440" height="440" id="map"></canvas><b id="north">N</b><span><kbd>M</kbd> Mapa</span>
       </button>
@@ -89,6 +113,7 @@
           <button id="jumpBtn" aria-label="Skok">Skok</button>
           <button id="rideBtn" aria-label="Hulajnoga">E</button>
           <button id="talkBtn" aria-label="Rozmowa">F</button>
+          <button id="chatBtn" aria-label="Czat" hidden>Czat</button>
         </div>
       </div>
     </div>
@@ -110,10 +135,30 @@
           <p id="guide">Możesz też jechać wzdłuż niebieskiej trasy przez Żytnią.</p>
         </section>
       </div>
-      <footer>▲ Twoja pozycja　 <b>● Cel misji</b>　 ○ Mieszkańcy　 <span>━ Trasa 2,6 km</span></footer>
+      <footer>▲ Twoja pozycja　 <b>● Cel misji</b>　 ○ Mieszkańcy　 <i id="legend-players" hidden>● Gracze</i>　 <span>━ Trasa 2,6 km</span></footer>
     </section>
     <div id="overlay" hidden>
-      <section class="glass" role="dialog" aria-modal="true" aria-labelledby="title">
+      <section id="start" class="glass" role="dialog" aria-modal="true" aria-labelledby="start-title" hidden>
+        <div class="eyebrow">Starachowice</div>
+        <h2 id="start-title">Zalew Lubianka</h2>
+        <div id="start-choice">
+          <p>Zwiedzaj sam albo dołącz do innych graczy. Piesi, ruch uliczny i zaparkowane auta są u każdego osobno.</p>
+          <div class="actions">
+            <button id="solo" type="button">Graj sam</button>
+            <button id="multi" type="button">Graj z innymi</button>
+          </div>
+        </div>
+        <form id="join" hidden novalidate>
+          <label for="nick">Twoje imię</label>
+          <input id="nick" maxlength="16" autocomplete="nickname" spellcheck="false" required />
+          <div id="join-msg" role="status"></div>
+          <div class="actions">
+            <button id="go" type="submit">Dołącz</button>
+            <button id="cancel" type="button">Wróć</button>
+          </div>
+        </form>
+      </section>
+      <section id="dialog" class="glass" role="dialog" aria-modal="true" aria-labelledby="title">
         <div id="tag" class="eyebrow">Starachowice</div>
         <h2 id="title"></h2>
         <div id="text"></div>

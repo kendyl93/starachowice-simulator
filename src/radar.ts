@@ -130,7 +130,7 @@ export function radar() {
         redraw()
       }),
   )
-  function render(p: Point, yaw: number, goal: Point | null, stage: number) {
+  function render(p: Point, yaw: number, goal: Point | null, stage: number, players: Point[] = []) {
     ctx.save()
     ctx.translate(220, 220)
     ctx.rotate(yaw)
@@ -172,6 +172,7 @@ export function radar() {
     people.forEach(({ pos }, i) => {
       if (i !== 0 || stage === -2) dot(pos, '#fffefa', 10)
     })
+    for (const q of players) dot(q, '#7fe3a1', 10)
     if (goal) dot(goal, '#ffcc12', 21, true)
     ctx.beginPath()
     ctx.moveTo(0, -26)
@@ -187,7 +188,7 @@ export function radar() {
     ctx.stroke()
     ctx.restore()
     if (document.getElementById('atlas')!.hidden) return
-    redraw = () => render(p, yaw, goal, stage)
+    redraw = () => render(p, yaw, goal, stage, players)
     tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === region)))
     const c = full.getContext('2d')!
     const { x: left, z: top, w } = views[region]
@@ -230,6 +231,7 @@ export function radar() {
     }
     people.slice(1).forEach((n) => mark(n.pos, '#fbf8e7', 7))
     foodStops.forEach(({ pos: [x, z] }) => foodIcon(c, [(x - left) * s, (z - top) * s], 15))
+    players.forEach((q) => mark(q, '#7fe3a1', 8))
     if (goal) mark(goal, '#ffbc22', 13)
     c.translate((p[0] - left) * s, (p[1] - top) * s)
     c.scale(1.45, 1.45)

@@ -26,6 +26,8 @@ import {
   woodenDeck,
   type Point,
 } from './geo'
+import { lobby } from './lobby'
+import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
@@ -62,6 +64,7 @@ function init() {
   sun.shadow.normalBias = 0.025
   sun.shadow.bias = -0.00018
   scene.add(sun, sun.target)
+  const online = multiplayer(scene)
   const updateWorld = world(scene)
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio)
@@ -79,6 +82,9 @@ function init() {
     ride.position.set(parked[0], elevation(parked, y), parked[1])
     ride.rotation.y = yaw + 0.83
   }
+  let starting = true,
+    frameDt = 0,
+    peeking = 0
   const markers: HTMLElement[] = []
   function marker(name: string, quest = false) {
     const m = document.createElement('div')
@@ -162,6 +168,7 @@ function init() {
     back = 'Wróć',
   ) {
     chatter.hush()
+    online.closeChat()
     audio.drive(0)
     audio.cars([])
     keys.clear()
@@ -220,7 +227,7 @@ function init() {
     dialog(
       district(position),
       'Sterowanie',
-      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny. Podczas wyścigu auta zostają na parkingu.',
+      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nT  —  czat z innymi graczami\nTab  —  lista graczy (kto jest online)\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny. Podczas wyścigu auta zostają na parkingu.',
     )
   }
   el('pause').onclick = pause
@@ -231,12 +238,14 @@ function init() {
     keys.clear()
     dragging = false
     if (!atlas.hidden) {
+      online.closeChat()
+      el('legend-players').hidden = !online.active()
       audio.silence()
       for (const b of el('destinations').querySelectorAll('button')) b.disabled = racing()
       el('guide').textContent = racing()
         ? 'Dokończ wyścig, aby skorzystać z szybkiej podróży.'
         : 'Jedź niebieską trasą przez Żytnią albo wybierz miejsce z listy. G oznacza gastronomię.'
-      drawMap(position, yaw, goal(), stage)
+      drawMap(position, yaw, goal(), stage, online.positions())
     } else canvas.focus()
   }
   el('radar').onclick = toggleMap
@@ -382,10 +391,30 @@ function init() {
     }
     if (!atlas.hidden) return
     if (e.code === 'Escape') {
-      if (!e.repeat) overlay.hidden ? pause() : close()
+      // The start panel has to be answered; a list or the dialog closes before the pause does.
+      if (!e.repeat && !starting) {
+        if (!overlay.hidden) close()
+        else if (!online.closePlayers()) pause()
+      }
       return
     }
     if (!overlay.hidden || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.code === 'Tab') {
+      // Hold to peek at the list, tap to keep it open, tap again to close it.
+      e.preventDefault()
+      if (e.repeat) return
+      if (online.playersOpen()) online.closePlayers()
+      else if (online.togglePlayers()) peeking = performance.now()
+      return
+    }
+    if (e.code === 'KeyT' && online.active()) {
+      e.preventDefault()
+      if (!e.repeat) {
+        keys.clear()
+        online.openChat()
+      }
+      return
+    }
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     keys.add(e.code)
     if (e.repeat) return
@@ -397,7 +426,11 @@ function init() {
       audio.ping(350)
     }
   })
-  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  window.addEventListener('keyup', (e) => {
+    keys.delete(e.code)
+    if (e.code === 'Tab' && peeking && performance.now() - peeking > 350) online.closePlayers()
+    if (e.code === 'Tab') peeking = 0
+  })
   window.addEventListener('blur', () => {
     keys.clear()
     dragging = false
@@ -565,6 +598,16 @@ function init() {
   function renderScene() {
     const [x, z] = position
     player.root.position.set(x, floor + 0.025 + height, z)
+    online.pose({
+      x,
+      y: car.driving() ? floor : floor + 0.025 + height,
+      z,
+      yaw: facing,
+      mode: car.driving() ? 'car' : riding ? 'scooter' : 'walk',
+      stride,
+      airborne: height > 0,
+      carColor: car.color(),
+    })
     player.root.rotation.y = facing
     player.animate(elapsed, step, stride, riding, height > 0)
     tyreShadows.forEach((m) => (m.visible = !riding || !height))
@@ -621,6 +664,7 @@ function init() {
         `${stage === 4 ? 'Meta' : stage === 2 ? 'Schodami w dół' : 'Punkt ' + (stage + 1)} • ${Math.round(distance(position, p))} m`
       label(targetMarker, p, level + 2.44, true)
     }
+    online.update(elapsed, frameDt, camera)
     renderer.render(scene, camera)
   }
   function label(m: HTMLElement, p: Point, h: number, show: boolean) {
@@ -648,7 +692,7 @@ function init() {
       }
     }
     if (elapsed - lastMap > 0.05) {
-      drawMap(position, yaw, goal(), stage)
+      drawMap(position, yaw, goal(), stage, online.positions())
       lastMap = elapsed
       const minutes = 16 * 60 + ((90 + Math.floor(elapsed / 10)) % 180)
       // MBNP bells: a short peal every quarter, a long one on the hour.
@@ -684,6 +728,7 @@ function init() {
     const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.075)
     last = now
     if (!overlay.hidden || !atlas.hidden) return
+    frameDt = dt
     move(dt)
     renderScene()
     hud()
@@ -691,6 +736,29 @@ function init() {
     el('hud').hidden = false
   }
   renderer.setAnimationLoop(frame)
+  // Before play: alone or with others. The open overlay keeps the loop idle until they choose;
+  // one frame is drawn first so the street shows behind the panel.
+  overlay.hidden = false
+  el('dialog').hidden = true
+  el('loading').hidden = true
+  renderScene()
+  void lobby(online.join).then(({ joined, failed }) => {
+    starting = false
+    if (joined) {
+      // Everyone starts on the same spot; spread newcomers a little so bodies do not overlap.
+      const p = offset(estateStart, 0, (Math.random() - 0.5) * 3, (Math.random() - 0.5) * 3)
+      if (canMove(p, floor)) {
+        position = p
+        floor = land(p)
+        park(position, yaw, floor)
+      }
+    }
+    el('dialog').hidden = false
+    overlay.hidden = true
+    canvas.focus()
+    last = performance.now()
+    if (failed) notify('Nie udało się połączyć z innymi graczami. Grasz sam.', 5)
+  })
 }
 document.fonts.ready.then(init).catch((error) => {
   el('loading').textContent = 'Nie udało się uruchomić gry. Sprawdź obsługę WebGL 2 w przeglądarce.'
