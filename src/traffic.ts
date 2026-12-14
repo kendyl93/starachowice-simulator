@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { box, cream, dark, rod } from './art'
+import { destination, dieselBus, electricBus, LENGTH, paints, WIDTH } from './bus'
 import {
   angle,
   boundary,
@@ -14,6 +15,7 @@ import {
   woodenDeck,
   type Point,
 } from './geo'
+import lines from './lines.json'
 
 export type Model = (g: T.Object3D, c: number) => void
 // The parked hatchback, shared with the static rows. Paint parts use colour c.
@@ -53,7 +55,11 @@ export function fleet(parent: T.Object3D, model: Model, max: number, roughness =
   const body = new T.InstancedMesh(paint, new T.MeshStandardMaterial({ flatShading: true, roughness }), max)
   const trim = new T.InstancedMesh(
     rest,
-    new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.94 }),
+    new T.MeshStandardMaterial({
+      vertexColors: true,
+      flatShading: true,
+      roughness: 0.94,
+    }),
     max,
   )
   for (const m of [body, trim]) {
@@ -76,9 +82,36 @@ const limits: Record<string, number> = {
   service: 5,
 }
 type Edge = { to: number; lane: number; limit: number }
-// Shared by AI cars and the player's cars, driven or left in the street.
-export type Pose = { x: number; z: number; yaw: number; speed: number }
+// Shared by AI cars and the player's cars, driven or left in the street. Half length and
+// width default to a car's.
+export type Pose = {
+  x: number
+  z: number
+  yaw: number
+  speed: number
+  len?: number
+  wid?: number
+}
+// A ZEC line run: lane points right of the OSM route, their arc lengths, and where it stops.
+type Run = {
+  ref: string
+  to: string
+  pts: Point[]
+  acc: number[]
+  stops: number[]
+  then: Run[]
+}
+type Bus = {
+  run: Run
+  model: number
+  next: number
+  dwell: number
+  look: T.Object3D
+}
 type Car = Pose & {
+  len: number
+  wid: number
+  bus?: Bus
   lean: number
   prev: number
   cur: number
@@ -98,7 +131,13 @@ const colors = [
 const MAX = 22,
   RADIUS = 230,
   HALF_W = 0.92,
-  HALF_L = 2.12
+  HALF_L = 2.12,
+  BUSES = 3,
+  BUS_LIMIT = 10,
+  // Buses keep to the kerb and stop with the front door at the shelter.
+  BUS_LANE = 1.7,
+  DOOR = 4.6,
+  DWELL = 9
 
 // Graph vertices are OSM nodes; ways sharing a node form an intersection.
 function graph() {
@@ -140,6 +179,44 @@ const norm = (x: number, z: number): Point => {
   return [x / l, z / l]
 }
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+const arc = (pts: Point[]) =>
+  pts.reduce((acc, p, i) => (i && acc.push(acc[i - 1] + distance(pts[i - 1], p)), acc), [0])
+
+// Offset each route right by a lane, mitred at bends; stops move with their segment.
+function runs(): Run[] {
+  const all = lines.map(({ ref, to, path, stops }) => {
+    const p = path as Point[],
+      centre = arc(p)
+    const pts = p.map(([x, z], i): Point => {
+      const [ax, az] = norm(x - p[Math.max(0, i - 1)][0], z - p[Math.max(0, i - 1)][1]),
+        [bx, bz] = norm(p[Math.min(p.length - 1, i + 1)][0] - x, p[Math.min(p.length - 1, i + 1)][1] - z)
+      const [ix, iz] = i ? [ax, az] : [bx, bz],
+        [ox, oz] = i < p.length - 1 ? [bx, bz] : [ix, iz]
+      const [mx, mz] = norm(-iz - oz, ix + ox)
+      const k = BUS_LANE / Math.max(0.5, mx * -iz + mz * ix)
+      return [x + mx * k, z + mz * k]
+    })
+    const acc = arc(pts)
+    const lane = (s: number) => {
+      const k = Math.max(0, centre.findIndex((c) => c > s) - 1)
+      return acc[k] + ((s - centre[k]) / (centre[k + 1] - centre[k] || 1)) * (acc[k + 1] - acc[k])
+    }
+    return {
+      ref,
+      to,
+      pts,
+      acc,
+      stops: stops.map((stop) => lane(stop.s) + DOOR),
+      then: [] as Run[],
+    }
+  })
+  // A run that ends where another starts carries on into it, same line first.
+  for (const r of all) {
+    const next = all.filter((o) => o !== r && distance(o.pts[0], r.pts.at(-1)!) < 25)
+    r.then = next.some((o) => o.ref === r.ref) ? next.filter((o) => o.ref === r.ref) : next
+  }
+  return all
+}
 
 export function traffic(scene: T.Scene) {
   const { nodes, streets } = graph()
@@ -148,6 +225,12 @@ export function traffic(scene: T.Scene) {
 
   const [body, trim] = fleet(scene, sedan, MAX)
   body.frustumCulled = trim.frustumCulled = false
+  const routes = runs()
+  const coaches = [electricBus, dieselBus].map((model) => {
+    const pair = fleet(scene, model, BUSES)
+    for (const m of pair) m.frustumCulled = false
+    return pair
+  })
 
   const cars: Car[] = []
   const hit = (c: Pose, [x, z]: Point, r: number) => {
@@ -155,18 +238,27 @@ export function traffic(scene: T.Scene) {
       dz = z - c.z,
       s = Math.sin(c.yaw),
       k = Math.cos(c.yaw)
-    return Math.abs(-dx * s - dz * k) < HALF_L + r && Math.abs(dx * k - dz * s) < HALF_W + r
+    return (
+      Math.abs(-dx * s - dz * k) < (c.len ?? HALF_L) + r && Math.abs(dx * k - dz * s) < (c.wid ?? HALF_W) + r
+    )
   }
-  // Three circles per body; 1.6 m apart still lets oncoming cars pass on narrow lanes.
+  // Circles 1.3 m apart along each body, three for a car. Cars' 1.6 m between centres still
+  // lets oncoming cars pass on narrow lanes.
+  const circles = (c: Omit<Pose, 'speed'>) => {
+    const l = (c.len ?? HALF_L) - 0.8,
+      n = Math.round(l / 0.65)
+    return Array.from({ length: n + 1 }, (_, i) => -l + (2 * l * i) / n)
+  }
   const bump = (a: Omit<Pose, 'speed'>, b: Pose) => {
-    if (Math.hypot(a.x - b.x, a.z - b.z) > 6) return false
-    for (const i of [-1.3, 0, 1.3])
-      for (const j of [-1.3, 0, 1.3])
+    if (Math.hypot(a.x - b.x, a.z - b.z) > (a.len ?? HALF_L) + (b.len ?? HALF_L) + 1.5) return false
+    const r = (a.wid ?? HALF_W) + (b.wid ?? HALF_W) - 0.24
+    for (const i of circles(a))
+      for (const j of circles(b))
         if (
           Math.hypot(
             a.x - b.x - i * Math.sin(a.yaw) + j * Math.sin(b.yaw),
             a.z - b.z - i * Math.cos(a.yaw) + j * Math.cos(b.yaw),
-          ) < 1.6
+          ) < r
         )
           return true
     return false
@@ -197,8 +289,9 @@ export function traffic(scene: T.Scene) {
       c.lim.push(from.limit, from.limit, to.limit)
     }
   }
-  // Random onward edge; turn back only at a dead end.
+  // Random onward edge; turn back only at a dead end. Buses keep to their line.
   function extend(c: Car) {
+    if (c.bus) return
     while (c.pts.length - c.i < 6) {
       const out = nodes[c.cur].next,
         from = nodes[c.prev].next.find((e) => e.to === c.cur)!
@@ -221,14 +314,16 @@ export function traffic(scene: T.Scene) {
     const dx = bx - ax,
       dz = bz - az
     const t = Math.max(0, ((c.x - ax) * dx + (c.z - az) * dz) / (dx * dx + dz * dz || 1))
-    return { t, d: Math.hypot(c.x - ax - Math.min(1, t) * dx, c.z - az - Math.min(1, t) * dz) }
+    return {
+      t,
+      d: Math.hypot(c.x - ax - Math.min(1, t) * dx, c.z - az - Math.min(1, t) * dz),
+    }
   }
   // Move on once past the segment or nearer the next one, so tight turns can't orbit.
   function project(c: Car) {
     for (;;) {
       const now = seg(c, c.i)
-      if (c.i + 2 >= c.pts.length || (now.t < 1 && now.d <= seg(c, c.i + 1).d))
-        return Math.min(1, now.t)
+      if (c.i + 2 >= c.pts.length || (now.t < 1 && now.d <= seg(c, c.i + 1).d)) return Math.min(1, now.t)
       c.i++
     }
   }
@@ -270,9 +365,66 @@ export function traffic(scene: T.Scene) {
       ghost: 0,
       color: new T.Color(colors[Math.floor(Math.random() * colors.length)]),
       inside: false,
+      len: HALF_L,
+      wid: HALF_W,
     }
     extend(c)
     cars.push(c)
+  }
+  // On the run's lane at point j; the next stop is the first one ahead.
+  function board(c: Car, run: Run, j: number) {
+    const bus = c.bus!
+    bus.run = run
+    bus.next = run.stops.findIndex((s) => s > run.acc[j] + 3)
+    if (bus.next < 0) bus.next = run.stops.length
+    bus.look.removeFromParent()
+    bus.look = destination(run.ref, run.to)
+    scene.add(bus.look)
+    Object.assign(c, { pts: run.pts, lim: run.pts.map(() => BUS_LIMIT), i: j })
+  }
+  function spawnBus(run: Run, j: number) {
+    const model = Math.random() < 0.7 ? 0 : 1
+    const c: Car = {
+      x: run.pts[j][0],
+      z: run.pts[j][1],
+      yaw: angle(run.pts[j], run.pts[j + 1]),
+      speed: BUS_LIMIT * 0.6,
+      lean: 0,
+      prev: -1,
+      cur: -1,
+      pts: [],
+      lim: [],
+      i: 0,
+      wait: 0,
+      ghost: 0,
+      color: new T.Color(paints[model]),
+      inside: false,
+      len: LENGTH / 2,
+      wid: WIDTH / 2,
+      bus: { run, model, next: 0, dwell: 0, look: new T.Object3D() },
+    }
+    board(c, run, j)
+    cars.push(c)
+  }
+  // Slow for the next stop, wait there, then pull away; at the end, carry on into the next run.
+  function service(c: Car, bus: Bus, f: number, dt: number) {
+    const { run } = bus,
+      s = run.acc[c.i] + f * (run.acc[c.i + 1] - run.acc[c.i])
+    const end = run.acc.at(-1)! - s
+    if (end < 4 && bus.run.then.length) {
+      const next = bus.run.then[Math.floor(Math.random() * bus.run.then.length)]
+      board(c, next, 0)
+      return 40
+    }
+    const ahead = bus.next < run.stops.length ? run.stops[bus.next] - s : end - 3
+    if (bus.next < run.stops.length && ahead < 0.6 && c.speed < 0.6) {
+      bus.dwell += dt
+      if (bus.dwell > DWELL) {
+        bus.next++
+        bus.dwell = 0
+      }
+    }
+    return Math.max(0, ahead) + 1.2
   }
 
   let last = 0,
@@ -286,13 +438,7 @@ export function traffic(scene: T.Scene) {
   const near = (p: Point, r: number) =>
     [...cars, ...mine].some((c) => Math.abs(c.speed) > 0.8 && Math.hypot(c.x - p[0], c.z - p[1]) < r)
   const blocks = (p: Point, r: number) => [...cars, ...mine].some((c) => hit(c, p, r))
-  const update = (
-    t: number,
-    player: Point,
-    scooter: Point,
-    walkers: Point[] = [],
-    yours: Pose[] = [],
-  ) => {
+  const update = (t: number, player: Point, scooter: Point, walkers: Point[] = [], yours: Pose[] = []) => {
     mine = yours
     const dt = Math.min(0.1, Math.max(0, t - last))
     last = t
@@ -304,9 +450,26 @@ export function traffic(scene: T.Scene) {
       const near = edges.filter((e) => distance(nodes[e.from].p, player) < RADIUS)
       const length = near.reduce((sum, e) => sum + distance(nodes[e.from].p, nodes[e.to].p), 0) / 2
       const want = Math.min(MAX, Math.round(length / 45))
-      for (let i = cars.length - 1; i >= 0; i--)
-        if (distance([cars[i].x, cars[i].z], player) > RADIUS + 40) cars.splice(i, 1)
-      for (let tries = 0; tries < 30 && cars.length < want && near.length; tries++) {
+      for (let i = cars.length - 1; i >= 0; i--) {
+        const d = distance([cars[i].x, cars[i].z], player),
+          bus = cars[i].bus
+        // A bus at the end of a line with nowhere to go leaves once out of sight.
+        const parked = bus && !bus.run.then.length && cars[i].i >= bus.run.pts.length - 3 && d > 70
+        if (d > RADIUS + 40 || parked) {
+          bus?.look.removeFromParent()
+          cars.splice(i, 1)
+        }
+      }
+      const served = routes.filter((r) => r.pts.some((p) => distance(p, player) < RADIUS))
+      for (let tries = 0; tries < 10 && cars.filter((c) => c.bus).length < BUSES && served.length; tries++) {
+        const run = served[Math.floor(Math.random() * served.length)],
+          j = Math.floor(Math.random() * (run.pts.length - 2))
+        const d = distance(run.pts[j], player)
+        if (d < (fill ? 30 : 130) || d > RADIUS) continue
+        if (cars.some((c) => distance([c.x, c.z], run.pts[j]) < 20)) continue
+        spawnBus(run, j)
+      }
+      for (let tries = 0; tries < 30 && cars.filter((c) => !c.bus).length < want && near.length; tries++) {
         const e = near[Math.floor(Math.random() * near.length)],
           f = Math.random()
         const a = nodes[e.from].p,
@@ -332,8 +495,7 @@ export function traffic(scene: T.Scene) {
         const dx = q[0] - c.x,
           dz = q[1] - c.z
         const along = -dx * s - dz * k
-        if (along > 0 && Math.abs(dx * k - dz * s) < HALF_W + r + 0.5)
-          gap = Math.min(gap, along - HALF_L - r)
+        if (along > 0 && Math.abs(dx * k - dz * s) < c.wid + r + 0.5) gap = Math.min(gap, along - c.len - r)
       }
       if (c.ghost <= 0)
         for (const o of cars) {
@@ -342,16 +504,16 @@ export function traffic(scene: T.Scene) {
             dz = o.z - c.z
           // Ignore oncoming cars; watch a wider strip for crossing ones.
           const cos = Math.cos(o.yaw - c.yaw),
-            band = cos < 0.75 ? 3.4 : 1.9
+            band = c.wid + o.wid + (cos < 0.75 ? 1.56 : 0.06)
           const along = -dx * s - dz * k
-          if (cos < -0.75 || along <= 0 || along > 30 || Math.abs(dx * k - dz * s) > band) continue
+          if (cos < -0.75 || along <= 0 || along > 28 + o.len || Math.abs(dx * k - dz * s) > band) continue
           // Two cars nosing into each other: the one that sees the other further ahead goes.
           const os = Math.sin(o.yaw),
             ok = Math.cos(o.yaw)
           const back = dx * os + dz * ok
           if (back > along && back < 30 && Math.abs(dz * os - dx * ok) < band) continue
-          if (along - 2 * HALF_L < gap) {
-            gap = along - 2 * HALF_L
+          if (along - c.len - o.len < gap) {
+            gap = along - c.len - o.len
             blocker = o
           }
         }
@@ -360,22 +522,25 @@ export function traffic(scene: T.Scene) {
         const dx = o.x - c.x,
           dz = o.z - c.z
         const along = -dx * s - dz * k
-        if (along > 0 && along < 30 && Math.abs(dx * k - dz * s) < 1.9)
-          gap = Math.min(gap, along - 2 * HALF_L)
+        if (along > 0 && along < 30 && Math.abs(dx * k - dz * s) < c.wid + HALF_W + 0.06)
+          gap = Math.min(gap, along - c.len - HALF_L)
       }
       const f = project(c)
-      const aim = ahead(c, f, 3 + c.speed * 0.35),
-        far = ahead(c, f, 14)
+      if (c.bus) gap = Math.min(gap, service(c, c.bus, f, dt))
+      // A bus looks further ahead, so its long body swings wide round corners.
+      const reach = c.bus ? 2 : 1
+      const aim = ahead(c, f, (3 + c.speed * 0.35) * reach),
+        far = ahead(c, f, 14 * reach)
       const bend = Math.abs(wrap(angle([c.x, c.z], far) - c.yaw))
       const limit = c.lim[c.i] * Math.max(0.35, 1 - bend * 0.9)
       const target = Math.min(limit, Math.max(0, (gap - 1.2) * 0.9))
       const before = c.speed
-      c.speed += T.MathUtils.clamp(target - c.speed, -9 * dt, 2.6 * dt)
+      c.speed += T.MathUtils.clamp(target - c.speed, -9 * dt, (c.bus ? 1.4 : 2.6) * dt)
       // Steer per metre travelled. Never move into the player, the scooter or a car.
       c.blocker = blocker && gap < 3 ? blocker : undefined
       const { x, z, yaw } = c,
         pinned = walkers.filter((w) => hit(c, w, 0.35))
-      c.yaw = wrap(yaw + wrap(angle([x, z], aim) - yaw) * Math.min(1, dt * c.speed * 0.9))
+      c.yaw = wrap(yaw + wrap(angle([x, z], aim) - yaw) * Math.min(1, (dt * c.speed * 0.9) / reach))
       ;[c.x, c.z] = offset([x, z], c.yaw, 0, c.speed * dt)
       const into =
         c.ghost <= 0 ? cars.find((o) => o !== c && bump(c, o) && !bump({ x, z, yaw }, o)) : undefined
@@ -397,22 +562,33 @@ export function traffic(scene: T.Scene) {
       c.lean = T.MathUtils.damp(c.lean, dt ? (c.speed - before) / dt : 0, 4, dt)
       extend(c)
     }
-    cars.forEach((c, i) => {
-      const front = offset([c.x, c.z], c.yaw, 0, 1.36),
-        rear = offset([c.x, c.z], c.yaw, 0, -1.36)
+    const counts = [0, 0, 0]
+    for (const c of cars) {
+      const axle = c.len * 0.64,
+        front = offset([c.x, c.z], c.yaw, 0, axle),
+        rear = offset([c.x, c.z], c.yaw, 0, -axle)
       const hf = land(front),
         hr = land(rear)
       // Follow the slope between the axles; squat a little on throttle and brake.
       pose.position.set(c.x, (hf + hr) / 2 + 0.045, c.z)
-      pose.rotation.set(Math.atan2(hf - hr, 2.72) + T.MathUtils.clamp(c.lean, -6, 6) * 0.004, c.yaw, 0)
+      pose.rotation.set(Math.atan2(hf - hr, 2 * axle) + T.MathUtils.clamp(c.lean, -6, 6) * 0.004, c.yaw, 0)
       pose.updateMatrix()
-      body.setMatrixAt(i, pose.matrix)
-      trim.setMatrixAt(i, pose.matrix)
-      body.setColorAt(i, c.color)
-    })
-    body.count = trim.count = cars.length
-    body.instanceMatrix.needsUpdate = trim.instanceMatrix.needsUpdate = true
-    body.instanceColor!.needsUpdate = true
+      const kind = c.bus ? c.bus.model + 1 : 0,
+        [paint, rest] = kind ? coaches[kind - 1] : [body, trim],
+        i = counts[kind]++
+      paint.setMatrixAt(i, pose.matrix)
+      rest.setMatrixAt(i, pose.matrix)
+      paint.setColorAt(i, c.color)
+      if (c.bus) {
+        c.bus.look.position.copy(pose.position)
+        c.bus.look.rotation.copy(pose.rotation)
+      }
+    }
+    for (const [kind, [paint, rest]] of [[body, trim], ...coaches].entries()) {
+      paint.count = rest.count = counts[kind]
+      paint.instanceMatrix.needsUpdate = rest.instanceMatrix.needsUpdate = true
+      paint.instanceColor!.needsUpdate = true
+    }
   }
   // Nearest cars first, for the traffic voices.
   const nearby = ([x, z]: Point): Pose[] =>
