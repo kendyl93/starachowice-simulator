@@ -129,6 +129,16 @@ function init() {
     yaw = 0,
     facing = 0,
     pitch = initialPitch
+  // Street View reference camera: ?sv=x,z,headingDeg teleports, hides the
+  // player, raises the eye 0.9m and matches Street View's fov 70. Temporary;
+  // remove before merging (docs/street-view-playbook.md).
+  const devSpot = (() => {
+    if (!import.meta.env.DEV) return null
+    const raw = new URLSearchParams(location.search).get('sv')
+    if (!raw) return null
+    const [x, z, h] = raw.split(',').map(Number)
+    return { pos: [x, z] as Point, yaw: (-h * Math.PI) / 180 }
+  })()
   let height = 0,
     vY = 0,
     riding = false,
@@ -733,6 +743,26 @@ function init() {
   function frame(now: number) {
     const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.075)
     last = now
+    if (devSpot) {
+      frameDt = dt
+      position = devSpot.pos
+      floor = land(position)
+      yaw = facing = devSpot.yaw
+      pitch = 0
+      height = 0
+      renderScene()
+      camera.position.set(position[0], floor + 1.36 + 0.9, position[1])
+      camera.rotation.set(0, yaw, 0, 'YXZ')
+      camera.fov = 70
+      camera.updateProjectionMatrix()
+      camera.updateMatrixWorld()
+      player.root.visible = false
+      ride.visible = false
+      renderer.render(scene, camera)
+      overlay.hidden = true
+      el('loading').hidden = true
+      return
+    }
     if (!overlay.hidden || !atlas.hidden) return
     frameDt = dt
     move(dt)
@@ -742,6 +772,7 @@ function init() {
     el('hud').hidden = false
   }
   renderer.setAnimationLoop(frame)
+  if (devSpot) return
   // Before play: alone or with others. The open overlay keeps the loop idle until they choose;
   // one frame is drawn first so the street shows behind the panel.
   overlay.hidden = false
