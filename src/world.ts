@@ -1,0 +1,198 @@
+import * as T from 'three'
+import { batch, box, cream, dark, group, pick, rod, sign, surface } from './art'
+import { angle, block, distance, land, map, obstruct, offset, type Point, type Building } from './geo'
+import { atmosphere, ground, woods, grain } from './environment'
+import { waterfront, yacht } from './waterfront'
+import { food, isFoodBuilding } from './food'
+import { estateBuilding, streetFurniture } from './poludnie'
+
+// Subdivide long ways before draping them over the north bank.
+function roads(g: T.Group) {
+  const positions: number[] = [],
+    colors: number[] = [],
+    uvs: number[] = []
+  const named = new Set<string>()
+  for (const { p, width, name, cycle, kind } of map.roads) {
+    const color = new T.Color(
+      cycle ? 0x9c6050 : width >= 5 && name ? 0x5a5855 : width < 2 ? 0xb09d78 : 0xb0a79a,
+    )
+    for (let i = 1; i < p.length; i++) {
+      const a = p[i - 1],
+        b = p[i],
+        d = distance(a, b),
+        yaw = angle(a, b)
+      if (!d || Math.abs(a[0]) > 2200 || Math.abs(a[1]) > 2100) continue
+      const n = Math.ceil(d / 2.5)
+      for (let j = 0; j < n; j++) {
+        const from = (j * d) / n - 0.27,
+          to = ((j + 1) * d) / n + 0.27
+        for (const [side, s] of [
+          [-1, from],
+          [1, from],
+          [1, to],
+          [-1, from],
+          [1, to],
+          [-1, to],
+        ]) {
+          const q = offset(a, yaw, (side * width) / 2, s)
+          positions.push(q[0], land(q) + 0.036 + width * 0.002, q[1])
+          uvs.push(q[0], -q[1])
+          colors.push(color.r, color.g, color.b)
+        }
+      }
+      if (name && !named.has(name) && d > 4 && kind !== 'service' && a[0] < 1510 && a[1] > -1400) {
+        const p = offset(a, yaw, width / 2 + 0.62, 0)
+        const post = group(g, p, yaw, land(p))
+        rod(post, dark, 0, 1.34, 0, 0.052, 2.68)
+        box(post, cream, 0, 2.45, 0, 2.46, 0.515, 0.094)
+        sign(
+          post,
+          name.replace('Aleja Świętego', 'al. św.').replace('generała Józefa Ludwika', 'gen.'),
+          '#164677',
+          '#fff8df',
+          2.39,
+          0.449,
+          2.45,
+          0.053,
+        )
+        named.add(name)
+      }
+    }
+  }
+  const geo = new T.BufferGeometry()
+  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
+  geo.computeVertexNormals()
+  const mat = grain('#f9f8f4', 0.25)
+  mat.vertexColors = true
+  const lanes = new T.Mesh(geo, mat)
+  lanes.receiveShadow = true
+  g.add(lanes)
+  for (const p of map.parking) {
+    const patch = surface(g, p, 0x797570, 0.019)
+    const pos = patch.geometry.getAttribute('position')
+    for (let i = 0; i < pos.count; i++) pos.setY(i, land([pos.getX(i), pos.getZ(i)]))
+  }
+}
+
+function house(g: T.Group, building: Building) {
+  const path = building.p
+  const [x, z] = path[0]
+  const shed = ['garage', 'garages', 'shed', 'outbuilding'].includes(building.kind)
+  const base = land([x, z]),
+    h = shed ? 2.8 : building.levels ? Math.min(5, building.levels) * 2.85 : pick([3.48, 5.28, 6.43])
+  surface(g, path, pick([0xd1ad81, 0xe3dabf, 0xcebea3, 0xd19474, 0xc5c6ae]), base - 1, h + 1)
+  const c = pick([0x944c37, 0x493d38, 0x7d3826, 0x514b48])
+  const edges = path.slice(1).map((b, i) => ({ a: path[i], b, d: distance(path[i], b) }))
+  const { a, b } = edges.reduce((a, b) => (a.d > b.d ? a : b))
+  const yaw = angle(a, b)
+  const local = path.map(([x, z]) => [
+    x * Math.cos(yaw) - z * Math.sin(yaw),
+    x * Math.sin(yaw) + z * Math.cos(yaw),
+  ])
+  const xs = local.map((p) => p[0]),
+    zs = local.map((p) => p[1])
+  const w = Math.max(...xs) - Math.min(...xs),
+    d = Math.max(...zs) - Math.min(...zs)
+  const center = offset([0, 0], yaw, Math.min(...xs) + w / 2, -Math.min(...zs) - d / 2)
+  const roof = group(g, center, yaw, base + h)
+  if (!shed && w < 17 && d < 26) {
+    for (const s of [-1, 1]) {
+      box(roof, c, s * w * 0.25, w * 0.124, 0, w * 0.59 + 0.31, 0.245, d + 0.65).rotation.z = -s * 0.473
+      const end = rod(roof, 0xbda486, 0, 0, s * d * 0.49, w * 0.5, 0.17, w * 0.25)
+      end.rotation.x = Math.PI / 2
+    }
+    box(roof, 0x894c3c, 0.19 * w, w * 0.22, d * 0.23, 0.63, w * 0.32, 0.73)
+  } else box(roof, c, 0, 0, 0, w + 0.47, 0.49, d + 0.46)
+  if (shed) return
+  for (const { a, b, d } of edges) {
+    const wall = group(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], angle(a, b), base)
+    for (let j = 1.7; j < d - 1; j += 3.25)
+      for (let y = 1.81; y < h; y += 2.62) {
+        box(wall, 0x384349, 0, y, j - d / 2, 0.133, 1.43, 1.4)
+        box(wall, cream, 0, y, j - d / 2, 0.16, 1.43, 0.06)
+      }
+  }
+}
+
+// Index collisions immediately. Construct and instance the actual façades
+// only for nearby streets, keeping the pier light on the first frame.
+function neighborhoods(scene: T.Scene) {
+  const cells = new Map<string, { x: number; z: number; buildings: Building[]; model?: T.Group }>()
+  for (const building of map.structures) {
+    const [x, z] = building.p[0]
+    if ((x > -205 && x < -80 && z > -70 && z < 0) || isFoodBuilding(building.p)) continue
+    obstruct(building.p)
+    const cx = Math.floor(x / 160) * 160 + 80,
+      cz = Math.floor(z / 160) * 160 + 80
+    const key = `${cx},${cz}`
+    if (!cells.has(key)) cells.set(key, { x: cx, z: cz, buildings: [] })
+    cells.get(key)!.buildings.push(building)
+  }
+  return (camera: T.Camera) => {
+    for (const cell of cells.values()) {
+      const d = Math.hypot(camera.position.x - cell.x, camera.position.z - cell.z)
+      if (d < 690 && !cell.model) {
+        const tile = group(scene)
+        for (const building of cell.buildings) if (!estateBuilding(tile, building)) house(tile, building)
+        batch(tile)
+        cell.model = tile
+      }
+      if (cell.model) cell.model.visible = d < 690
+    }
+  }
+}
+function parkedCars(g: T.Group) {
+  for (const origin of [
+    [-183, -201],
+    [-58, -159],
+    [-270, -132],
+    [-90, -89],
+    [-133, -98],
+  ] as Point[]) {
+    for (const i of [0, 1, 3, 4]) {
+      const p = offset(origin, -0.33, i * 3, 0)
+      const car = group(g, p, -0.33, land(p))
+      const c = pick([0x497aa0, 0x9f312b, cream, 0x2d4558, 0x53615b])
+      box(car, c, 0, 0.63, 0, 1.79, 0.71, 4.16)
+      box(car, 0x344653, 0, 1.183, 0.12, 1.56, 0.58, 2.48)
+      box(car, c, 0, 1.51, 0.12, 1.62, 0.11, 2.54)
+      for (const s of [-1, 1]) {
+        box(car, cream, s * 0.58, 0.739, -2.087, 0.47, 0.2, 0.04)
+        box(car, 0xed472f, s * 0.58, 0.739, 2.087, 0.47, 0.2, 0.04)
+        for (const z of [-1.36, 1.36]) rod(car, dark, s * 0.857, 0.35, z, 0.35, 0.18).rotation.z = Math.PI / 2
+      }
+      block(p, 1.83, 4.16, -0.33)
+    }
+  }
+}
+
+export function world(scene: T.Scene) {
+  const updateSky = atmosphere(scene)
+  const staticWorld = group(scene)
+  ground(staticWorld)
+  roads(staticWorld)
+  const updateTown = neighborhoods(scene)
+  parkedCars(staticWorld)
+  waterfront(staticWorld)
+  food(staticWorld)
+  streetFurniture(staticWorld)
+  woods(staticWorld)
+  batch(staticWorld)
+  const boats = [
+    yacht(scene, [-169, 16], 1.64, 0x263c5b),
+    yacht(scene, [-159, 15.1], 1.64, 0x893535),
+    yacht(scene, [-194, 8], -0.46, 0x2f4868),
+    yacht(scene, [11, 105], 1.21, 0x6b3731),
+    yacht(scene, [-180, 153], 2.1, 0x354465),
+  ]
+  return (t: number, camera: T.Camera) => {
+    updateTown(camera)
+    updateSky(t, camera)
+    boats.forEach((b, i) => {
+      b.rotation.z = 0.032 * Math.cos(t + i)
+      b.position.y = -0.27 + 0.055 * Math.sin(t * 1.34 + i)
+    })
+  }
+}

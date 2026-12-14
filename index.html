@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="pl">
+  <head>
+    <meta charset="utf-8" />
+    <title>Zalew Lubianka • Starachowice</title>
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="theme-color" content="#102639" />
+  </head>
+  <body>
+    <canvas id="game" tabindex="0" aria-label="Gra 3D nad zalewem Lubianka"></canvas>
+    <div id="loading">Ładowanie Lubianki…</div>
+    <div id="hud" hidden>
+      <section id="brand">
+        <h1>Zalew Lubianka</h1>
+        <strong>Starachowice</strong>
+      </section>
+      <section id="quest" class="glass">
+        <div class="eyebrow">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <path d="M2 2h2v21H2zM5 2h4v4H5zm8 0h4v4h-4zM9 6h4v4H9zm8 0h4v4h-4zM5 10h4v4H5zm8 0h4v4h-4z" />
+          </svg>
+          <span id="status">Misja poboczna</span>
+        </div>
+        <h2>Wyścig z panią Krysią</h2>
+        <div id="objective">Porozmawiaj z panią Krysią</div>
+      </section>
+      <div id="stats">
+        <svg viewBox="0 0 84 74" aria-label="Pieszo" id="mode">
+          <g
+            id="shoe"
+            stroke="black"
+            stroke-width="3.3"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            fill="#f9f6eb"
+          >
+            <path d="M8 41 15 13 29 17 37 10 43 24 58 36 72 41 77 47 74 56 48 60 8 50Z" />
+            <path d="M7 41 48 51 76 46 77 54 70 59 48 62 7 51Z" />
+            <path d="m15 19 14 6 8-9m-24 16 15 2 10 10 19-4M33 28l10-4m-5 9 10-4m-4 8 9-4M13 49l10 2" />
+            <circle cx="22" cy="28" r="3" fill="#151515" />
+          </g>
+          <g id="wheel" fill="none" stroke="#fff" stroke-width="5" stroke-linejoin="round">
+            <circle cx="17" cy="53" r="8" />
+            <circle cx="66" cy="53" r="8" />
+            <path d="M17 53h31l15-16m3 16L56 11H41" />
+          </g>
+        </svg>
+        <time>17:30</time>
+        <div id="energy" title="Kondycja / turbo"><div></div></div>
+        <div id="metres">00000 m</div>
+      </div>
+      <nav>
+        <button id="audio" class="glass" title="Wycisz dźwięk" aria-label="Dźwięk" aria-pressed="true">
+          <svg viewBox="0 0 24 24" stroke="currentColor" stroke-width="2" stroke-linecap="round" fill="none">
+            <path fill="currentColor" stroke-linejoin="round" d="M3 9h4l5-5v16l-5-5H3Z" />
+            <path class="off" d="m16 10 5 5m0-5-5 5" />
+            <path class="on" d="M16 9q3 3 0 6m3-9q6 6 0 12" />
+          </svg>
+        </button>
+        <button id="help" class="glass" title="Sterowanie (H)" aria-label="Sterowanie">?</button>
+        <button id="pause" class="glass" title="Pauza (Esc)" aria-label="Pauza">
+          <svg viewBox="0 0 24 24" fill="currentColor">
+            <rect x="5" y="4" width="5" height="16" rx="1" />
+            <rect x="14" y="4" width="5" height="16" rx="1" />
+          </svg>
+        </button>
+      </nav>
+      <div id="markers"></div>
+      <button id="radar" title="Mapa Starachowic (M)">
+        <canvas width="440" height="440" id="map"></canvas><b id="north">N</b><span><kbd>M</kbd> Mapa</span>
+      </button>
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+        >© OpenStreetMap contributors</a
+      >
+      <aside id="speed" class="glass" hidden>
+        <b>0</b> km/h
+        <div>Kukiryniarz</div>
+      </aside>
+      <div id="notice" class="glass" role="status" hidden></div>
+      <div id="controls" class="glass">
+        <span><kbd>WASD</kbd> Ruch</span>
+        <span><kbd>Shift</kbd> <label id="shift">Sprint</label></span>
+        <span><kbd>Spacja</kbd> Skok</span>
+        <span><kbd>E</kbd> <label id="mount">Hulajnoga</label></span>
+      </div>
+    </div>
+    <section id="atlas" hidden>
+      <header>
+        <h2>Starachowice</h2>
+        <div id="regions">
+          <button data-region="0">Cała trasa</button>
+          <button data-region="1">Lubianka</button>
+          <button data-region="2">Południe</button>
+        </div>
+        <button id="return"><kbd>M</kbd> Wróć do gry</button>
+      </header>
+      <div id="mapBody">
+        <canvas id="overview" width="1600" height="1250"></canvas>
+        <section id="travel">
+          <h3>Szybka podróż</h3>
+          <div id="destinations"></div>
+          <p id="guide">Możesz też jechać wzdłuż niebieskiej trasy przez Żytnią.</p>
+        </section>
+      </div>
+      <footer>▲ Twoja pozycja　 <b>● Cel misji</b>　 ○ Mieszkańcy　 <span>━ Trasa 2,6 km</span></footer>
+    </section>
+    <div id="overlay" hidden>
+      <section class="glass" role="dialog" aria-modal="true" aria-labelledby="title">
+        <div id="tag" class="eyebrow">Starachowice</div>
+        <h2 id="title"></h2>
+        <div id="text"></div>
+        <div id="actions"><button id="confirm"></button><button id="back">Wróć</button></div>
+      </section>
+    </div>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

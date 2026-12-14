@@ -1,0 +1,519 @@
+import './style.css'
+import * as T from 'three'
+import { character, people, scooter } from './actors'
+import { group } from './art'
+import { gameAudio } from './audio'
+import { sunlight } from './environment'
+import {
+  angle,
+  boundary,
+  canMove,
+  distance,
+  district,
+  elevation,
+  estateStart,
+  heading,
+  land,
+  local,
+  lowerY,
+  offset,
+  route,
+  solid,
+  start,
+  upperY,
+  woodenDeck,
+  type Point,
+} from './geo'
+import { destinations, radar } from './radar'
+import { world } from './world'
+
+const el = (id: string) => document.getElementById(id)!
+const canvas = el('game') as HTMLCanvasElement
+const overlay = el('overlay')
+const atlas = el('atlas')
+const keys = new Set<string>()
+const audio = gameAudio(el('audio'))
+
+function init() {
+  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
+  renderer.shadowMap.enabled = true
+  renderer.shadowMap.type = T.PCFShadowMap
+  const scene = new T.Scene()
+  const camera = new T.PerspectiveCamera(54, 1, 0.09, 1750)
+  function resize() {
+    camera.aspect = innerWidth / innerHeight
+    camera.updateProjectionMatrix()
+    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, 2000 / innerWidth))
+    renderer.setSize(innerWidth, innerHeight, false)
+  }
+  resize()
+  window.addEventListener('resize', resize)
+  scene.add(new T.HemisphereLight(0xfff4ee, 0xc8af91, 1.32))
+  const sun = new T.DirectionalLight(0xffd59b, 2.48)
+  sun.castShadow = true
+  sun.shadow.mapSize.set(2048, 2048)
+  Object.assign(sun.shadow.camera, { top: 29, bottom: -29, left: -29, right: 29, near: 0.4, far: 130 })
+  sun.shadow.normalBias = 0.025
+  sun.shadow.bias = -0.00018
+  scene.add(sun, sun.target)
+  const updateWorld = world(scene)
+  const drawMap = radar()
+  const player = character(scene),
+    ride = scooter(scene)
+  const tyreShadows = ride.children.filter((m) => m.name === 'tyre-shadow')
+  function park(p: Point, yaw: number, y: number) {
+    const parked = offset(p, yaw, 1.74, 1.54)
+    ride.position.set(parked[0], elevation(parked, y), parked[1])
+    ride.rotation.y = yaw + 0.83
+  }
+  const markers: HTMLElement[] = []
+  function marker(name: string, quest = false) {
+    const m = document.createElement('div')
+    m.className = quest ? 'marker' : 'marker chat'
+    m.innerHTML = `<i><span>${quest ? '!' : '•••'}</span></i><b>${name}</b>`
+    el('markers').append(m)
+    markers.push(m)
+    return m
+  }
+  const npcs = people.map(({ name }, i) => {
+    marker(name, i === 0)
+    return character(scene, i)
+  })
+  const targetMarker = marker('', true)
+  const checkpoint = group(scene)
+  const gold = new T.MeshBasicMaterial({
+    color: 0xffcc13,
+    transparent: true,
+    opacity: 0.85,
+    side: T.DoubleSide,
+  })
+  const ring = new T.Mesh(new T.RingGeometry(2.65, 2.99, 48), gold)
+  ring.rotation.x = -Math.PI / 2
+  checkpoint.add(ring)
+  const wall = new T.Mesh(new T.CylinderGeometry(3, 3, 1.82, 48, 1, true), gold.clone())
+  wall.material.opacity = 0.18
+  wall.position.y = 0.91
+  checkpoint.add(wall)
+
+  const ready = -1,
+    done = -2
+  let stage = ready,
+    elapsed = 0,
+    raceStart = 0,
+    finishTime = 0
+  const initialPitch = 0.145
+  let floor = land(estateStart),
+    metres = 0,
+    energy = 1,
+    exhausted = false
+  let position: Point = [...estateStart],
+    yaw = 0,
+    facing = 0,
+    pitch = initialPitch
+  let height = 0,
+    vY = 0,
+    riding = false,
+    speed = 0,
+    step = 0,
+    stride = 0
+  let warning = '',
+    warnUntil = 0,
+    dragging = false
+  const visits = people.map(() => 0)
+  park(position, yaw, floor)
+  const racing = () => stage >= 0
+  const goal = () => (racing() ? route[stage] : stage === ready ? people[0].pos : null)
+  const nearest = () =>
+    people.findIndex(
+      ({ pos, floor: y }, i) =>
+        (i !== 0 || !racing()) && Math.abs(y - floor) < 1.9 && distance(pos, position) < 3.25,
+    )
+  function notify(message: string, seconds = 1.8) {
+    warning = message
+    warnUntil = elapsed + seconds
+  }
+  function close() {
+    audio.stopSpeech()
+    overlay.hidden = true
+    canvas.focus()
+    keys.clear()
+  }
+  function dialog(
+    tag: string,
+    title: string,
+    text: string,
+    action = 'Wróć do gry',
+    accept?: () => void,
+    back = 'Wróć',
+  ) {
+    audio.drive(0)
+    keys.clear()
+    dragging = false
+    overlay.hidden = false
+    el('tag').textContent = tag
+    el('title').textContent = title
+    el('text').textContent = text
+    el('confirm').textContent = action
+    el('confirm').onclick = () => {
+      close()
+      accept?.()
+    }
+    el('back').textContent = back
+    el('back').hidden = !accept
+    el('back').onclick = close
+    el('confirm').focus()
+  }
+  function reset(again = false) {
+    stage = ready
+    position = again ? [...start] : [...estateStart]
+    people[0].pos = local(-1.47, 9.7)
+    people[0].floor = upperY
+    floor = again ? upperY : land(position)
+    metres = 0
+    energy = 1
+    exhausted = false
+    lastMap = -1
+    previousDistrict = ''
+    yaw = facing = again ? heading : 0
+    pitch = again ? 0.207 : initialPitch
+    riding = false
+    height = speed = vY = warnUntil = 0
+    park(position, yaw, floor)
+    el('mount').textContent = 'Hulajnoga'
+    el('shift').textContent = 'Sprint'
+    el('status').textContent = 'Misja poboczna'
+    el('objective').textContent = 'Porozmawiaj z panią Krysią'
+    el('quest').hidden = false
+    markers[0].className = 'marker'
+    markers[0].querySelector('span')!.textContent = '!'
+  }
+  function pause() {
+    audio.silence()
+    dialog(district(position), 'Pauza', 'Krysia też musi czasem odpocząć.', 'Wznów')
+    el('back').hidden = false
+    el('back').textContent = 'Od początku'
+    el('back').onclick = () => {
+      reset()
+      close()
+    }
+  }
+  function help() {
+    audio.silence()
+    dialog(
+      district(position),
+      'Sterowanie',
+      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź lub zsiądź z hulajnogi\nF  —  porozmawiaj\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.',
+    )
+  }
+  el('pause').onclick = pause
+  el('help').onclick = help
+  function toggleMap() {
+    if (!overlay.hidden) return
+    atlas.hidden = !atlas.hidden
+    keys.clear()
+    dragging = false
+    if (!atlas.hidden) {
+      audio.silence()
+      for (const b of el('destinations').querySelectorAll('button')) b.disabled = racing()
+      el('guide').textContent = racing()
+        ? 'Dokończ wyścig, aby skorzystać z szybkiej podróży.'
+        : 'Jedź niebieską trasą przez Żytnią albo wybierz miejsce z listy. G oznacza gastronomię.'
+      drawMap(position, yaw, goal(), stage)
+    } else canvas.focus()
+  }
+  el('radar').onclick = toggleMap
+  el('return').onclick = toggleMap
+  for (const d of destinations) {
+    const b = document.createElement('button')
+    b.textContent = d.name
+    b.onclick = () => {
+      if (racing()) return
+      if (!canMove(d.point)) {
+        el('guide').textContent = 'Miejsce niedostępne. Wybierz inny przystanek.'
+        return
+      }
+      position = [...d.point]
+      yaw = facing = d.yaw
+      pitch = d.pitch ?? initialPitch
+      floor = d.point === start ? upperY : land(position)
+      speed = height = vY = warnUntil = 0
+      lastMap = -1
+      if (!riding) park(position, yaw, floor)
+      toggleMap()
+    }
+    el('destinations').appendChild(b)
+  }
+  function talk() {
+    const i = nearest()
+    if (i < 0) return
+    const npc = people[i]
+    if (i === 0 && stage === ready) {
+      dialog(
+        'Wyścig z panią Krysią',
+        npc.name,
+        npc.lines[0] +
+          '\n\nPrzejdź przez 5 żółtych punktów. Przy drugim skręć w prawo i zejdź schodami na dolny pomost.',
+        'Ścigamy się!',
+        () => {
+          stage = 0
+          raceStart = elapsed
+          yaw = facing = angle(position, route[0])
+          el('status').textContent = 'Wyścig trwa'
+          audio.ping(820)
+        },
+        'Może później',
+      )
+      audio.speak(npc.lines[0], i)
+    } else {
+      const text = i === 0 ? npc.lines[1] : npc.lines[visits[i]++ % npc.lines.length]
+      if (i === 0) dialog(district(position), npc.name, text)
+      else dialog(district(position), npc.name, text, 'Pogadaj dalej', talk, 'Na razie!')
+      audio.speak(text, i)
+    }
+  }
+  function race() {
+    if (!racing()) return
+    if (distance(position, route[stage]) < 2.25 && Math.abs(floor - (stage < 2 ? upperY : lowerY)) < 1.7) {
+      audio.ping(560 + stage * 120, 0.35)
+      stage++
+    }
+    if (stage === route.length) {
+      stage = done
+      finishTime = elapsed
+      speed = 0
+      people[0].pos = [-155, 9.5]
+      people[0].floor = lowerY
+      markers[0].className = 'marker chat'
+      markers[0].querySelector('span')!.textContent = '•••'
+      const score = `Twój czas: ${(elapsed - raceStart).toFixed(1).replace('.', ',')} s`
+      el('status').textContent = 'Misja ukończona'
+      el('objective').textContent = score
+      dialog('Meta  •  ' + score, 'Pani Krysia', people[0].lines[1], 'Zwiedzaj dalej')
+      audio.speak(people[0].lines[1], 0)
+      el('back').hidden = false
+      el('back').textContent = 'Powtórz'
+      el('back').onclick = () => {
+        reset(true)
+        close()
+      }
+    } else {
+      el('objective').textContent =
+        `Punkt ${stage + 1} z ${route.length}   •   ${(elapsed - raceStart).toFixed(1).replace('.', ',')} s`
+    }
+  }
+  function toggleRide() {
+    if (height > 0.01) return
+    riding = !riding
+    speed = 0
+    if (!riding) {
+      const spot =
+        [1, -1, 1.8, -1.8]
+          .map((x) => offset(position, yaw, x, 0))
+          .find((p) => canMove(p, floor) && people.every(({ pos }) => distance(p, pos) > 0.9)) ?? position
+      ride.position.set(spot[0], elevation(spot, floor), spot[1])
+      ride.rotation.y = yaw + 0.4
+    } else {
+      facing = yaw
+      notify('Tryb Kukiryniarza!  •  A / D – skręcaj')
+    }
+    el('mount').textContent = riding ? 'Zsiądź' : 'Hulajnoga'
+    el('shift').textContent = riding ? 'Turbo' : 'Sprint'
+    audio.ping(riding ? 640 : 410)
+  }
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'KeyM' || (!atlas.hidden && e.code === 'Escape')) {
+      if (!e.repeat) toggleMap()
+      return
+    }
+    if (!atlas.hidden) return
+    if (e.code === 'Escape') {
+      if (!e.repeat) overlay.hidden ? pause() : close()
+      return
+    }
+    if (!overlay.hidden || e.metaKey || e.ctrlKey || e.altKey) return
+    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
+    keys.add(e.code)
+    if (e.repeat) return
+    if (e.code === 'KeyH') help()
+    if (e.code === 'KeyF') talk()
+    if (e.code === 'KeyE') toggleRide()
+    if (e.code === 'Space' && height === 0) {
+      vY = 5.6
+      audio.ping(350)
+    }
+  })
+  window.addEventListener('keyup', (e) => keys.delete(e.code))
+  window.addEventListener('blur', () => {
+    keys.clear()
+    dragging = false
+  })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden && overlay.hidden && atlas.hidden) pause()
+  })
+  canvas.onpointerdown = (e) => {
+    dragging = true
+    canvas.setPointerCapture(e.pointerId)
+  }
+  canvas.onlostpointercapture = () => (dragging = false)
+  canvas.onpointermove = (e) => {
+    if (!dragging || !overlay.hidden) return
+    yaw -= e.movementX * 0.0046
+    pitch = T.MathUtils.clamp(pitch + e.movementY * 0.003, -0.06, 1.04)
+  }
+  const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
+  function move(dt: number) {
+    elapsed += dt
+    const x = axis('KeyD', 'KeyA'),
+      z = axis('KeyW', 'KeyS')
+    const boost = !exhausted && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
+    yaw -= (axis('ArrowRight', 'ArrowLeft') * 2.4 + (riding ? x * 1.97 : 0)) * dt
+    pitch = T.MathUtils.clamp(pitch + axis('ArrowDown', 'ArrowUp') * dt, -0.06, 1.04)
+    const dir = riding ? yaw : yaw - Math.atan2(x, z)
+    if (riding) {
+      speed = T.MathUtils.damp(speed, z * (z < 0 ? 4 : boost ? 16 : 9), z ? 4 : 7, dt)
+      facing = yaw
+    } else {
+      speed = x || z ? (boost ? 7 : 3.8) : 0
+      if (speed) facing += Math.atan2(Math.sin(dir - facing), Math.cos(dir - facing)) * Math.min(1, dt * 16)
+    }
+    const before = position
+    // Small steps prevent turbo from crossing the narrowest fence or wall.
+    const n = Math.ceil(Math.abs(speed * dt) / 0.18)
+    for (let j = 0; j < n; j++) {
+      const next = offset(position, dir, 0, (speed * dt) / n)
+      if (canMove(next, floor)) position = next
+      else if (canMove([next[0], position[1]], floor)) position = [next[0], position[1]]
+      else if (canMove([position[0], next[1]], floor)) position = [position[0], next[1]]
+      floor = elevation(position, floor)
+      if (boundary(next)) notify('Tu kończy się mapa. Zawróć nad zalew!', 1)
+    }
+    const travelled = distance(before, position)
+    metres += travelled
+    energy = T.MathUtils.clamp(energy + dt * (boost && travelled ? -0.061 : 0.175), 0, 1)
+    if (energy === 0) exhausted = true
+    if (energy > 0.32) exhausted = false
+    if (travelled < 0.0001) speed = 0
+    step += travelled * 3
+    vY -= 16 * dt
+    height = Math.max(0, height + dt * vY)
+    if (!height) vY = 0
+    stride = T.MathUtils.damp(stride, height ? 0.55 : travelled ? Math.sin(step) : 0, 22, dt)
+    // A wheel against a wall shouldn't sound like it's still doing 50 km/h.
+    audio.drive(riding && dt > 0 ? travelled / dt : 0, z !== 0, height > 0, riding && woodenDeck(position))
+    race()
+  }
+  function renderScene() {
+    const [x, z] = position
+    player.root.position.set(x, floor + 0.025 + height, z)
+    player.root.rotation.y = facing
+    player.animate(elapsed, stride, riding, height > 0)
+    tyreShadows.forEach((m) => (m.visible = !riding || !height))
+    ride.visible = true
+    if (riding) {
+      ride.position.copy(player.root.position)
+      ride.rotation.y = yaw
+    }
+    sun.target.position.set(x, floor, z)
+    sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
+    const radius = riding ? 5.6 : 4.52
+    let length = radius * Math.cos(pitch)
+    for (let d = 0.35; d < length; d += 0.2) {
+      const behind = offset(position, yaw, 0, -d)
+      if (solid(behind, 0.14) || land(behind) > floor + 0.97 + Math.tan(pitch) * d) {
+        length = Math.max(0.18, d - 0.21)
+        break
+      }
+    }
+    const eye = offset(position, yaw, 0, -length)
+    camera.position.set(eye[0], floor + 1.36 + height * 0.65 + Math.tan(pitch) * length, eye[1])
+    camera.rotation.set(-pitch, yaw, 0, 'YXZ')
+    camera.updateMatrixWorld()
+    player.root.visible = length > 1.2
+    if (riding) ride.visible = player.root.visible
+    updateWorld(elapsed, camera)
+    npcs.forEach(({ root, animate }, i) => {
+      const p = people[i].pos
+      root.visible = i !== 0 || !racing()
+      root.position.set(p[0], people[i].floor + 0.03, p[1])
+      root.rotation.y = angle(p, position)
+      animate(elapsed)
+      label(
+        markers[i],
+        p,
+        people[i].floor + 1.97,
+        root.visible &&
+          (i === 0 ? stage === ready || distance(position, p) < 12 : distance(position, p) < 10),
+      )
+    })
+    checkpoint.visible = racing()
+    targetMarker.hidden = !racing()
+    if (racing()) {
+      const p = route[stage]
+      const level = stage < 2 ? upperY : lowerY
+      checkpoint.position.set(p[0], level + 0.08, p[1])
+      targetMarker.querySelector('b')!.textContent =
+        `${stage === 4 ? 'Meta' : stage === 2 ? 'Schodami w dół' : 'Punkt ' + (stage + 1)} • ${Math.round(distance(position, p))} m`
+      label(targetMarker, p, level + 2.44, true)
+    }
+    renderer.render(scene, camera)
+  }
+  function label(m: HTMLElement, p: Point, h: number, show: boolean) {
+    const v = new T.Vector3(p[0], h, p[1]).project(camera)
+    m.hidden = !show || v.z > 1 || v.z < 0 || Math.abs(v.x) > 1 || distance(position, p) > 55
+    if (m.hidden) return
+    m.style.left = (1 + v.x) * 50 + '%'
+    m.style.top = `calc(${(1 - v.y) * 50}% + ${Math.sin(elapsed * 2.4) * 3}px)`
+  }
+  let lastMap = -1
+  let previousDistrict = ''
+  function hud() {
+    const area = district(position)
+    if (previousDistrict !== area) {
+      document.querySelector('h1')!.textContent = area
+      previousDistrict = area
+      if (stage === ready) {
+        const nearLake = area === 'Zalew Lubianka'
+        el('status').textContent = nearLake ? 'Misja poboczna' : 'Eksploracja'
+        el('quest').querySelector('h2')!.textContent = nearLake
+          ? 'Wyścig z panią Krysią'
+          : 'Trasa nad Lubiankę'
+        el('objective').textContent = nearLake ? 'Porozmawiaj z panią Krysią' : 'M — mapa i szybka podróż'
+      }
+    }
+    if (elapsed - lastMap > 0.05) {
+      drawMap(position, yaw, goal(), stage)
+      lastMap = elapsed
+      const minutes = 16 * 60 + ((90 + Math.floor(elapsed / 10)) % 180)
+      el('metres').textContent = `${Math.floor(metres).toString().padStart(5, '0')} m`
+      el('energy').firstElementChild!.setAttribute('style', `transform:scaleX(${energy})`)
+      el('mode').classList.toggle('riding', riding)
+      el('mode').setAttribute('aria-label', riding ? 'Hulajnoga' : 'Pieszo')
+      document.querySelector('time')!.textContent =
+        `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
+    }
+    const i = nearest()
+    const notice = el('notice')
+    notice.hidden = i < 0 && elapsed >= warnUntil
+    if (i >= 0) notice.innerHTML = `<kbd>F</kbd> Rozmawiaj • ${people[i].name}`
+    else if (!notice.hidden) notice.textContent = warning
+    el('speed').hidden = !riding
+    if (riding) el('speed').querySelector('b')!.textContent = String(Math.round(Math.abs(speed) * 3.6))
+    if (stage === done && elapsed - finishTime > 6) el('quest').hidden = true
+  }
+  let last = performance.now()
+  function frame(now: number) {
+    const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.075)
+    last = now
+    if (!overlay.hidden || !atlas.hidden) return
+    move(dt)
+    renderScene()
+    hud()
+    el('loading').hidden = true
+    el('hud').hidden = false
+  }
+  renderer.setAnimationLoop(frame)
+}
+document.fonts.ready.then(init).catch((error) => {
+  el('loading').textContent = 'Nie udało się uruchomić gry. Sprawdź obsługę WebGL 2 w przeglądarce.'
+  console.error(error)
+})
