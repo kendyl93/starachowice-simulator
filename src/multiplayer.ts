@@ -1,6 +1,7 @@
 import type * as T from 'three'
 import { distance, type Point } from './geo'
 import { cleanText, connect, type Mode, type Net, type Player, type Wire } from './net'
+import { localMode } from './localRoom'
 import { remotes as makeRemotes } from './remotes'
 
 // Everything the player sees of other people: avatars, the counter, the player list, toasts and
@@ -256,6 +257,7 @@ export function multiplayer(scene: T.Scene) {
     return connect(who, 8000, signal).then(
       (room) => {
         net = room
+        if (localMode()) toast('Tryb lokalny: tylko okna tej przeglądarki')
         room.onMessage(receive)
         room.onPeerJoin((p: Player) => {
           toast(`Dołącza: ${p.name}`)

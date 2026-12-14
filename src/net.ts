@@ -1,3 +1,4 @@
+import { localMode, openLocalRoom } from './localRoom'
 import { openRoom, type Room } from './peerRoom'
 
 // Everything the game knows about the network. The transport lives in peerRoom.ts; this file is
@@ -114,7 +115,7 @@ function createSession(name: string) {
     lastChat.set(link, now)
     return true
   }
-  const room: Room = openRoom(admit)
+  const room: Room = localMode() ? openLocalRoom(admit) : openRoom(admit)
   const send = (msg: { type: string; [key: string]: unknown }) => room.send({ v: 1, ...msg })
   const hello = () => send({ type: 'hello', id: me, name })
   const list = (): Player[] => [...players].map(([id, p]) => ({ id, name: p.name, host: id === hostId }))
