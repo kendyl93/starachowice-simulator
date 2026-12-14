@@ -229,7 +229,7 @@ function init() {
     dialog(
       district(position),
       'Sterowanie',
-      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nT  —  czat z innymi graczami\nTab  —  lista graczy (kto jest online)\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny. Podczas wyścigu auta zostają na parkingu.',
+      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nT  —  czat z innymi graczami\nTab  —  lista graczy (kto jest online)\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny, R  —  radio (kolejna stacja). Podczas wyścigu auta zostają na parkingu.',
     )
   }
   el('pause').onclick = pause
@@ -344,6 +344,7 @@ function init() {
       position = door
       floor = elevation(door, floor)
       speed = 0
+      audio.radio(false)
       return audio.ping(410)
     }
     const spot = enterable()
@@ -353,8 +354,14 @@ function init() {
     floor = car.floor()
     yaw = facing = car.yaw()
     speed = 0
+    audio.radio(true) // Inside the tap: phones only start media from a gesture.
     audio.ping(520)
-    notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica', 2.6)
+    notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica  •  R – radio', 2.6)
+  }
+  function tune() {
+    if (!car.driving()) return
+    audio.tune()
+    notify(`Radio • ${audio.station()}`)
   }
   // The car throws people and the parked scooter aside; at a crawl it just pushes the scooter.
   function kick(c: Pose) {
@@ -425,6 +432,7 @@ function init() {
     if (e.code === 'KeyH') help()
     if (e.code === 'KeyF') talk()
     if (e.code === 'KeyE') use()
+    if (e.code === 'KeyR') tune()
     if (e.code === 'Space' && height === 0 && !car.driving()) {
       vY = 5.6
       audio.ping(350)
@@ -526,6 +534,10 @@ function init() {
     if (!overlay.hidden || !atlas.hidden) return
     use()
   })
+  el('radioBtn').addEventListener('pointerdown', () => {
+    if (!overlay.hidden || !atlas.hidden) return
+    tune()
+  })
   el('talkBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
     talk()
@@ -561,6 +573,7 @@ function init() {
       exhausted = energy < 0.32 && exhausted
       height = vY = stride = 0
       audio.drive(0)
+      audio.radio(true)
       audio.ring(distance(position, belfry))
       remarks(elapsed, position, floor, false, (who) => life.busy(who))
       return
@@ -601,6 +614,7 @@ function init() {
     stride = T.MathUtils.damp(stride, travelled ? (speed > 5 ? 1.15 : 0.9) : 0, 10, dt)
     // A wheel against a wall shouldn't sound like it's still doing 50 km/h.
     audio.drive(riding && dt > 0 ? travelled / dt : 0, z !== 0, height > 0, riding && woodenDeck(position))
+    audio.radio(false)
     audio.ring(distance(position, belfry))
     race()
     remarks(elapsed, position, floor, riding, (who) => (who === people[0] && racing()) || life.busy(who))
@@ -739,11 +753,12 @@ function init() {
     else if (!notice.hidden) notice.textContent = warning
     const driving = car.driving()
     el('speed').hidden = !riding && !driving
-    el('speed').querySelector('div')!.textContent = driving ? 'Samochód' : 'Kukiryniarz'
+    el('speed').querySelector('div')!.textContent = driving ? audio.station() : 'Kukiryniarz'
     if (riding || driving)
       el('speed').querySelector('b')!.textContent = String(Math.round(Math.abs(speed) * 3.6))
     el('mount').textContent = driving ? 'Wysiądź' : riding ? 'Zsiądź' : spot ? 'Wsiądź' : 'Hulajnoga'
     el('shift').parentElement!.hidden = driving
+    el('radioKey').hidden = el('radioBtn').hidden = !driving
     el('space').textContent = driving ? 'Ręczny' : 'Skok'
     if (stage === done && elapsed - finishTime > 6) el('quest').hidden = true
   }

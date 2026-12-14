@@ -900,7 +900,8 @@ nav #online::before {
   border-radius: 0;
   pointer-events: auto;
 }
-#chatBtn {
+#chatBtn,
+#radioBtn {
   font-size: 15px !important;
 }
 #legend-players {

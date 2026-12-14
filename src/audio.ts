@@ -3,6 +3,7 @@ import { carSound } from './carSound'
 import { scooterSound } from './scooterSound'
 import { trafficSound } from './trafficSound'
 import { churchBells } from './bells'
+import { carRadio } from './radio'
 
 export function gameAudio(button: HTMLElement) {
   let enabled = true
@@ -86,6 +87,11 @@ export function gameAudio(button: HTMLElement) {
     if (!ctx || ctx.state !== 'running' || (!traffic && (!audible() || !list.length))) return
     traffic ??= trafficSound(ctx)
     traffic(audible() ? list : [], at, yaw)
+  }
+  const tuner = carRadio(() => ctx)
+  // Every frame: true while at the wheel. Muting or hiding the page turns it off until then.
+  function radio(driving: boolean) {
+    tuner.power(driving && audible())
   }
   function thud(strength: number, pitch?: number) {
     if (ctx && audible()) engine?.thud(strength, pitch)
@@ -206,6 +212,7 @@ export function gameAudio(button: HTMLElement) {
     engine?.(0, 0, 0)
     traffic?.([], [0, 0], 0)
     bells?.update(1e9, false)
+    tuner.silence()
     for (const tone of pings) tone.stop()
     pings.clear()
   }
@@ -224,5 +231,20 @@ export function gameAudio(button: HTMLElement) {
     unlock()
     ping(730, 0.4)
   }
-  return { ping, drive, car, cars, thud, speak, place, silence, stopSpeech, ring, peal }
+  return {
+    ping,
+    drive,
+    car,
+    cars,
+    radio,
+    tune: tuner.next,
+    station: tuner.label,
+    thud,
+    speak,
+    place,
+    silence,
+    stopSpeech,
+    ring,
+    peal,
+  }
 }
