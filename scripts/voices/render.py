@@ -33,7 +33,7 @@ CAST = [
 SHARED_VOICES = range(8)
 WET = {8}
 # Spoken the way a local would say it; the clip still keys on the written line.
-SAY = {'TST': 'te es te', 'GPS': 'gie pe es', 'Heroes': 'Hirołs', 'Jebus Cross': 'Dżebus Kros', 'Galaktyka 2': 'Galaktyka dwa', 'combo': 'kombo'}
+SAY = {'TST': 'te es te', 'MAN': 'Man', 'GPS': 'gie pe es', 'Heroes': 'Hirołs', 'Jebus Cross': 'Dżebus Kros', 'Galaktyka 2': 'Galaktyka dwa', 'combo': 'kombo'}
 
 
 def fnv(text):

@@ -1,9 +1,9 @@
-import type { Room } from './peerRoom'
+import type { Room } from './room'
 
-// A stand-in for peerRoom.ts that needs no network: windows of the same browser find each other
+// A stand-in for relayRoom.ts that needs no network: windows of the same browser find each other
 // through a BroadcastChannel, and the Web Locks API picks the host (whoever holds the lock; when
 // that window closes the lock passes to the next in line). Turned on with `?local` in the address,
-// for testing on one machine where WebRTC cannot connect two windows.
+// for testing on one machine without the relay.
 const CHANNEL = 'starachowice-lubianka-local',
   LOCK = 'starachowice-lubianka-local-host',
   BEAT = 1000,
