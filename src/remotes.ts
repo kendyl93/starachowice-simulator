@@ -36,6 +36,7 @@ type Tag = { sprite: T.Sprite; w: number; h: number; dispose(): void }
 type Remote = {
   id: string
   name: string
+  color: string // jacket, as CSS, so the map can mark them in it
   muted: boolean
   samples: Sample[]
   avatar: ReturnType<typeof character>
@@ -216,6 +217,7 @@ export function remotes(scene: T.Scene) {
     const r: Remote = {
       id,
       name,
+      color: `#${tint.toString(16).padStart(6, '0')}`,
       muted: false,
       samples: [],
       avatar: character(scene, -2 - count++, { jacket: tint }),
@@ -303,7 +305,14 @@ export function remotes(scene: T.Scene) {
     list: () =>
       [...all.values()]
         .filter((r) => r.started)
-        .map((r) => ({ id: r.id, mode: r.mode, pos: [r.x, r.z] as Point })),
+        .map((r) => ({
+          id: r.id,
+          name: r.name,
+          color: r.color,
+          mode: r.mode,
+          yaw: r.yaw,
+          pos: [r.x, r.z] as Point,
+        })),
     update(elapsed: number, dt: number, camera: T.PerspectiveCamera, now: number) {
       // 1 css px in sprite units, so tags stay one size on screen.
       const px = (2 * Math.tan(T.MathUtils.degToRad(camera.fov) / 2)) / innerHeight

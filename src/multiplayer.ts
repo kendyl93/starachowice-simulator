@@ -2,6 +2,7 @@ import type * as T from 'three'
 import { distance, type Point } from './geo'
 import { cleanText, connect, type Mode, type Net, type Player, type Wire } from './net'
 import { localMode } from './localRoom'
+import type { Marker } from './radar'
 import { remotes as makeRemotes } from './remotes'
 
 // Everything the player sees of other people: avatars, the counter, the player list, toasts and
@@ -304,7 +305,8 @@ export function multiplayer(scene: T.Scene) {
       if (net) others.update(elapsed, dt, camera, now())
     },
     // Where the other players are, for the radar and the map.
-    positions: (): Point[] => (net ? others.list().map((r) => r.pos) : []),
+    positions: (): Marker[] =>
+      net ? others.list().map(({ pos, yaw, name, color }) => ({ pos, yaw, name, color })) : [],
     // Opens the list; false if there is no room to list.
     togglePlayers() {
       if (!net) return false

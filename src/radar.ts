@@ -10,6 +10,25 @@ export const destinations: { name: string; point: Point; yaw: number; pitch?: nu
   { name: 'Molo', point: start, yaw: heading, pitch: 0.207 },
   { name: 'Lelewela', point: [1226, -947], yaw: -2.13, pitch: -0.052 },
 ]
+// Another player, for the radar and the map: drawn as an arrow in their jacket colour.
+export type Marker = { pos: Point; yaw: number; name: string; color: string }
+
+// A heading arrow at the origin, pointing up; the caller translates and rotates.
+function arrow(c: CanvasRenderingContext2D, size: number, fill: string, stroke: string, width: number) {
+  c.beginPath()
+  c.moveTo(0, -size)
+  c.lineTo(size * 0.72, size * 0.77)
+  c.lineTo(0, size * 0.46)
+  c.lineTo(-size * 0.72, size * 0.77)
+  c.closePath()
+  c.lineJoin = 'round'
+  c.fillStyle = fill
+  c.fill()
+  c.strokeStyle = stroke
+  c.lineWidth = width
+  c.stroke()
+}
+
 const views = [
   { x: -981, z: -1430, w: 2560 },
   { x: -984, z: -665, w: 1600 },
@@ -130,7 +149,7 @@ export function radar() {
         redraw()
       }),
   )
-  function render(p: Point, yaw: number, goal: Point | null, stage: number, players: Point[] = []) {
+  function render(p: Point, yaw: number, goal: Point | null, stage: number, players: Marker[] = []) {
     ctx.save()
     ctx.translate(220, 220)
     ctx.rotate(yaw)
@@ -172,20 +191,30 @@ export function radar() {
     people.forEach(({ pos }, i) => {
       if (i !== 0 || stage === -2) dot(pos, '#fffefa', 10)
     })
-    for (const q of players) dot(q, '#7fe3a1', 10)
+    // Players in range show where they face; the rest wait on the rim, so you always know which
+    // way to go to meet them.
+    for (const q of players) {
+      const a = angle(p, q.pos) - yaw,
+        far = distance(p, q.pos) * 2 > 186,
+        d = Math.min(distance(p, q.pos) * 2, 194)
+      ctx.save()
+      ctx.translate(-Math.sin(a) * d, -Math.cos(a) * d)
+      if (far) {
+        ctx.beginPath()
+        ctx.arc(0, 0, 11, 0, Math.PI * 2)
+        ctx.fillStyle = q.color
+        ctx.fill()
+        ctx.strokeStyle = '#fffefa'
+        ctx.lineWidth = 4
+        ctx.stroke()
+      } else {
+        ctx.rotate(yaw - q.yaw)
+        arrow(ctx, 17, q.color, '#fffefa', 4)
+      }
+      ctx.restore()
+    }
     if (goal) dot(goal, '#ffcc12', 21, true)
-    ctx.beginPath()
-    ctx.moveTo(0, -26)
-    ctx.lineTo(19, 20)
-    ctx.lineTo(0, 12)
-    ctx.lineTo(-19, 20)
-    ctx.closePath()
-    ctx.lineJoin = 'round'
-    ctx.fillStyle = '#ffffff'
-    ctx.fill()
-    ctx.strokeStyle = '#123451'
-    ctx.lineWidth = 6
-    ctx.stroke()
+    arrow(ctx, 26, '#ffffff', '#123451', 6)
     ctx.restore()
     if (document.getElementById('atlas')!.hidden) return
     redraw = () => render(p, yaw, goal, stage, players)
@@ -231,7 +260,22 @@ export function radar() {
     }
     people.slice(1).forEach((n) => mark(n.pos, '#fbf8e7', 7))
     foodStops.forEach(({ pos: [x, z] }) => foodIcon(c, [(x - left) * s, (z - top) * s], 15))
-    players.forEach((q) => mark(q, '#7fe3a1', 8))
+    c.font = '800 28px Barlow'
+    for (const q of players) {
+      const x = (q.pos[0] - left) * s,
+        z = (q.pos[1] - top) * s
+      c.save()
+      c.translate(x, z)
+      c.rotate(-q.yaw)
+      arrow(c, 21, q.color, '#fffefa', 4)
+      c.restore()
+      c.lineWidth = 6
+      c.strokeStyle = '#161910'
+      c.strokeText(q.name, x + 24, z + 10)
+      c.fillStyle = '#fef1d8'
+      c.fillText(q.name, x + 24, z + 10)
+    }
+    c.strokeStyle = '#161910'
     if (goal) mark(goal, '#ffbc22', 13)
     c.translate((p[0] - left) * s, (p[1] - top) * s)
     c.scale(1.45, 1.45)

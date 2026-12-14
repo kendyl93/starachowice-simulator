@@ -905,7 +905,6 @@ nav #online::before {
 }
 #legend-players {
   font-style: normal;
-  color: #7fe3a1;
 }
 @media (pointer: coarse) {
   #chat {
