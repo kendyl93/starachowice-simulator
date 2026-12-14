@@ -6,7 +6,7 @@ This is an early, evolving project. The current scope covers Osiedle Południe a
 
 Open `Lubianka.html` directly in a desktop browser with WebGL 2. No server, network connection or API keys are required. For development use Node 22.12+ and run `npm ci` followed by `npm run dev`. Run `npm run build` to type-check and produce the static site in `dist/`, then `node scripts/offline.mjs` to regenerate the standalone game.
 
-Move with WASD, drag the mouse to look around, hold Shift to sprint or boost, jump with Space, and press E to summon or dismount the scooter. Approach a resident and press F. M opens the map with separate lake and estate views and six quick-travel stops; H opens the controls; Esc pauses or closes a dialog.
+Move with WASD, drag the mouse to look around, hold Shift to sprint or boost, jump with Space, and press E to summon or dismount the scooter. Approach a resident and press F. Passers-by walk the OSM footways and sidewalks, wait at the kerb for cars, sit on estate benches and stop for a chat when you are close enough to hear. M opens the map with separate lake and estate views and six quick-travel stops; H opens the controls; Esc pauses or closes a dialog.
 
 You start on ul. Piotra Wysockiego. The blue 2.63 km route follows the street network via al. św. Jana Pawła II, Żytnia, Południowa and Wagnera to the upper pier. The G markers indicate food stops. To race pani Krysia directly, press M and choose **Molo**. The course descends the stairs to the lower marina. Fast travel is disabled during the race.
 

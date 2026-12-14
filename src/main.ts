@@ -25,6 +25,7 @@ import {
   woodenDeck,
   type Point,
 } from './geo'
+import { pedestrians } from './pedestrians'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
 import { traffic } from './traffic'
@@ -37,7 +38,6 @@ const atlas = el('atlas')
 const keys = new Set<string>()
 const audio = gameAudio(el('audio'))
 const chatter = speech(audio, el('markers'))
-const remarks = passersby(chatter)
 
 function init() {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
@@ -63,6 +63,8 @@ function init() {
   scene.add(sun, sun.target)
   const updateWorld = world(scene)
   const updateTraffic = traffic(scene)
+  const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
+  const remarks = passersby(chatter, life.crowd)
   const drawMap = radar()
   const player = character(scene),
     ride = scooter(scene)
@@ -477,7 +479,7 @@ function init() {
     audio.drive(riding && dt > 0 ? travelled / dt : 0, z !== 0, height > 0, riding && woodenDeck(position))
     audio.ring(distance(position, belfry))
     race()
-    remarks(elapsed, position, floor, riding, (i) => i === 0 && racing())
+    remarks(elapsed, position, floor, riding, (who) => (who === people[0] && racing()) || life.busy(who))
   }
   function renderScene() {
     const [x, z] = position
@@ -508,13 +510,14 @@ function init() {
     player.root.visible = length > 1.2
     if (riding) ride.visible = player.root.visible
     updateWorld(elapsed, camera)
-    updateTraffic(elapsed, position, [ride.position.x, ride.position.z])
+    life.update(elapsed, position, floor)
+    updateTraffic(elapsed, position, [ride.position.x, ride.position.z], life.road)
     npcs.forEach(({ root, animate }, i) => {
-      const p = people[i].pos
+      const { p, yaw, stride } = life.pose(i)
       root.visible = i !== 0 || !racing()
       root.position.set(p[0], people[i].floor + 0.03, p[1])
-      root.rotation.y = angle(p, position)
-      animate(elapsed)
+      root.rotation.y = yaw
+      animate(elapsed, stride)
       label(
         markers[i],
         p,

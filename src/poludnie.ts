@@ -10,6 +10,7 @@ import {
   map,
   nearPath,
   offset,
+  seats,
   solid,
   type Building,
   type Path,
@@ -298,6 +299,7 @@ function streets(g: T.Group) {
     for (let i = 0; i < 3; i++) box(bench, 0x9a5938, 0, 0.48, i * 0.183 - 0.18, 2.1, 0.091, 0.166)
     for (let j = 0; j < 2; j++) box(bench, 0x9a5938, 0, 0.68 + j * 0.16, -0.251, 2.1, 0.146, 0.091)
     block([1162, z], 0.6, 2.1)
+    seats.push({ p: [1162, z], yaw: -Math.PI / 2 })
   }
 }
 

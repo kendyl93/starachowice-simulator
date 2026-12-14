@@ -346,22 +346,23 @@ export function character(scene: T.Scene, id = -1) {
   if (!hero) root.scale.setScalar(granny ? 0.91 : 0.975)
   return {
     root,
-    animate(t: number, stride = 0, riding = false, airborne = false) {
-      body.position.y = 0.004 * Math.sin(t * 2 + id) + Math.abs(stride) * 0.035 + (riding ? 0.187 : 0)
+    animate(t: number, stride = 0, riding = false, airborne = false, sitting = false) {
+      body.position.y =
+        0.004 * Math.sin(t * 2 + id) + Math.abs(stride) * 0.035 + (riding ? 0.187 : sitting ? -0.27 : 0)
       torso.rotation.y = stride * 0.113
       head.rotation.y = -stride * 0.1 + Math.sin(t * 0.81 + id) * 0.073
       for (const { leg, shin, arm, elbow, s, shade } of joints) {
         const phase = s * stride
-        leg.rotation.x = riding ? s * 0.187 + 0.082 : phase * 0.64 + 0.055 + s * 0.071
+        leg.rotation.x = sitting ? 1.35 : riding ? s * 0.187 + 0.082 : phase * 0.64 + 0.055 + s * 0.071
         leg.position.x = s * (riding ? 0.047 : 0.113)
         leg.rotation.z = riding ? 0 : s * 0.04
-        shade.visible = !riding && !airborne
+        shade.visible = !riding && !airborne && !sitting
         shade.position.x = s * 0.142
         shade.position.z = -0.056 - leg.rotation.x * 0.7
-        shin.rotation.x = riding ? -0.12 : -0.072 - Math.max(0, -phase) * 0.53
-        arm.rotation.x = riding ? 0.87 : -phase * 0.52 - 0.104 + s * 0.046
+        shin.rotation.x = sitting ? -1.35 : riding ? -0.12 : -0.072 - Math.max(0, -phase) * 0.53
+        arm.rotation.x = sitting ? 0.4 : riding ? 0.87 : -phase * 0.52 - 0.104 + s * 0.046
         arm.rotation.z = s * (riding ? 0.21 : 0.123 + 0.031 * Math.cos(t * 1.42))
-        elbow.rotation.x = riding ? 0.65 : 0.234 + Math.abs(phase) * 0.31
+        elbow.rotation.x = sitting ? 0.9 : riding ? 0.65 : 0.234 + Math.abs(phase) * 0.31
       }
     },
   }

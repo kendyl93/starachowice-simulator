@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
-import { addStoop, angle, block, distance, land, map, offset, type Building, type Point } from './geo'
+import { addStoop, angle, block, distance, land, map, offset, seats, type Building, type Point } from './geo'
 import { texture } from './environment'
 import shopBoard from './lelewela-3a.webp'
 
@@ -279,6 +279,7 @@ function approach(g: T.Group, stair: Stair, yaw: number) {
     for (let i = 0; i < 4; i++) box(seat, 0x8d4e2c, 0, 0.478, 0.123 * i - 0.191, 1.62, 0.068, 0.105)
     for (let i = 0; i < 3; i++) box(seat, 0x975638, 0, 0.619 + i * 0.133, 0.171, 1.62, 0.108, 0.054)
     block(spot, 1.62, 0.51, seatYaw)
+    seats.push({ p: spot, yaw: seatYaw })
   }
 }
 

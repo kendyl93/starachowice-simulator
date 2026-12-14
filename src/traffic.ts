@@ -276,7 +276,11 @@ export function traffic(scene: T.Scene) {
     seen: Point = [0, 0]
   const pose = new T.Object3D()
   pose.rotation.order = 'YXZ'
-  return (t: number, player: Point, scooter: Point) => {
+  // Pedestrians consult these before stepping off the kerb or into a car.
+  const near = (p: Point, r: number) =>
+    cars.some((c) => c.speed > 0.8 && Math.hypot(c.x - p[0], c.z - p[1]) < r)
+  const blocks = (p: Point, r: number) => cars.some((c) => hit(c, p, r))
+  const update = (t: number, player: Point, scooter: Point, walkers: Point[] = []) => {
     const dt = Math.min(0.1, Math.max(0, t - last))
     last = t
     if (distance(player, seen) > 60) fill = true
@@ -305,13 +309,13 @@ export function traffic(scene: T.Scene) {
     for (const c of cars) {
       const s = Math.sin(c.yaw),
         k = Math.cos(c.yaw)
-      // Gap to whatever is in the lane ahead: the player, the scooter or another car.
+      // Gap to whatever is in the lane ahead: the player, the scooter, a pedestrian or another car.
       let gap = 40,
         blocker: Car | undefined
-      for (const [q, r] of [
-        [player, 0.45],
-        [scooter, 0.7],
-      ] as [Point, number][]) {
+      for (const [q, r] of [[player, 0.45], [scooter, 0.7], ...walkers.map((w) => [w, 0.35])] as [
+        Point,
+        number,
+      ][]) {
         const dx = q[0] - c.x,
           dz = q[1] - c.z
         const along = -dx * s - dz * k
@@ -348,12 +352,14 @@ export function traffic(scene: T.Scene) {
       c.speed += T.MathUtils.clamp(target - c.speed, -9 * dt, 2.6 * dt)
       // Steer per metre travelled. Never move into the player, the scooter or a car.
       c.blocker = blocker && gap < 3 ? blocker : undefined
-      const { x, z, yaw } = c
+      const { x, z, yaw } = c,
+        pinned = walkers.filter((w) => hit(c, w, 0.35))
       c.yaw = wrap(yaw + wrap(angle([x, z], aim) - yaw) * Math.min(1, dt * c.speed * 0.9))
       ;[c.x, c.z] = offset([x, z], c.yaw, 0, c.speed * dt)
       const into =
         c.ghost <= 0 ? cars.find((o) => o !== c && bump(c, o) && !bump({ x, z, yaw }, o)) : undefined
-      if (into || hit(c, player, 0.4) || hit(c, scooter, 0.7)) {
+      const walker = walkers.some((w) => !pinned.includes(w) && hit(c, w, 0.35))
+      if (into || walker || hit(c, player, 0.4) || hit(c, scooter, 0.7)) {
         Object.assign(c, { x, z, yaw, speed: 0 })
         c.blocker = into ?? c.blocker
       }
@@ -386,4 +392,5 @@ export function traffic(scene: T.Scene) {
     body.instanceMatrix.needsUpdate = trim.instanceMatrix.needsUpdate = true
     body.instanceColor!.needsUpdate = true
   }
+  return Object.assign(update, { near, blocks })
 }

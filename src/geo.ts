@@ -145,6 +145,8 @@ export function solid(p: Point, r = 0.32) {
 export function boundary([x, z]: Point) {
   return x < bounds.left || x > bounds.right || z < bounds.top || z > bounds.bottom
 }
+// Benches pedestrians can sit on: centre and the yaw a sitter faces.
+export const seats: { p: Point; yaw: number }[] = []
 // Moving obstacles such as traffic register a hit test here.
 export const movers: ((p: Point) => boolean)[] = []
 export function canMove(p: Point, previous?: number) {

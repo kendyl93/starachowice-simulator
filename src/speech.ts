@@ -4,6 +4,8 @@ import type { gameAudio } from './audio'
 import { distance, type Point } from './geo'
 
 export type Resident = (typeof people)[number]
+// Anyone with a bubble: a named resident (voiced by index) or a pedestrian with its own voice.
+export type Speaker = { pos: Point; floor: number; voice?: number }
 const edge = 'min(130px, 30vw)'
 type Line = { bubble: HTMLElement; until: number; voiced: boolean; done: () => void }
 
@@ -15,17 +17,17 @@ export function speech(
   audio: Pick<ReturnType<typeof gameAudio>, 'speak' | 'stopSpeech'>,
   layer: HTMLElement,
 ) {
-  const lines = new Map<Resident, Line>()
+  const lines = new Map<Speaker, Line>()
   const v = new T.Vector3()
   let now = 0
-  function end(who: Resident) {
+  function end(who: Speaker) {
     const line = lines.get(who)
     if (!line) return
     lines.delete(who)
     line.bubble.remove()
     line.done()
   }
-  function say(who: Resident, text: string, volume = 0.9) {
+  function say(who: Speaker, text: string, volume = 0.9) {
     end(who)
     const bubble = document.createElement('p')
     bubble.className = 'bubble'
@@ -36,10 +38,11 @@ export function speech(
       // Text stays up long enough to read; a slower voice keeps it up longer.
       const line: Line = { bubble, until: now + Math.min(9, 1.8 + text.length * 0.055), voiced: true, done }
       lines.set(who, line)
-      void audio.speak(text, Math.max(0, people.indexOf(who)), volume, () => (line.voiced = false))
+      const voice = who.voice ?? Math.max(0, people.indexOf(who as Resident))
+      void audio.speak(text, voice, volume, () => (line.voiced = false))
     })
   }
-  const speaking = (who?: Resident) => (who ? lines.has(who) : lines.size > 0)
+  const speaking = (who?: Speaker) => (who ? lines.has(who) : lines.size > 0)
   // Drop every bubble and cut the voice, e.g. before a dialog opens.
   function hush() {
     if ([...lines.values()].some((l) => l.voiced)) audio.stopSpeech()
@@ -66,6 +69,7 @@ export function speech(
 
 // Passing remarks: a resident within a few metres greets the player once per
 // approach, at most every 20–40 s, and never over another line or a dialog.
+// Pedestrians join in half as often, with a shared 15–30 s gap between them.
 const chat = [
   'Dzień dobry! Ładny dzień dziś mamy, co?',
   'Dzień dobry, dzień dobry. Na spacerek?',
@@ -99,24 +103,29 @@ const scooterChat = [
   'Hulajnogą do sklepu to wygoda. Tylko te krawężniki!',
 ]
 
-export function passersby(talk: ReturnType<typeof speech>) {
-  const next = people.map(() => 0),
-    greeted = people.map(() => false),
+export function passersby(talk: ReturnType<typeof speech>, crowd: () => Speaker[] = () => []) {
+  const next = new WeakMap<Speaker, number>(),
+    greeted = new WeakSet<Speaker>(),
     recent: string[] = []
-  return (t: number, from: Point, floor: number, riding: boolean, skip: (i: number) => boolean) => {
-    people.forEach((who, i) => {
-      const d = distance(who.pos, from)
-      if (d > 6.5) greeted[i] = false
-      if (greeted[i] || d > 4.2 || t < next[i] || Math.abs(who.floor - floor) > 1.9) return
-      if (skip(i) || talk.speaking()) return
+  let calm = 0
+  return (t: number, from: Point, floor: number, riding: boolean, skip: (who: Speaker) => boolean) => {
+    for (const who of [...people, ...crowd()]) {
+      const d = distance(who.pos, from),
+        stranger = !people.includes(who as Resident)
+      if (d > 6.5) greeted.delete(who)
+      if (greeted.has(who) || d > 4.2 || t < (next.get(who) ?? 0) || Math.abs(who.floor - floor) > 1.9)
+        continue
+      if (skip(who) || talk.speaking() || (stranger && t < calm)) continue
+      greeted.add(who)
+      next.set(who, t + 20 + Math.random() * 20)
+      if (stranger && Math.random() < 0.5) continue
+      if (stranger) calm = t + 15 + Math.random() * 15
       const pool = riding && Math.random() < 0.6 ? scooterChat : chat
       let text = pool[Math.floor(Math.random() * pool.length)]
       while (recent.includes(text)) text = pool[Math.floor(Math.random() * pool.length)]
       recent.push(text)
       if (recent.length > 4) recent.shift()
-      greeted[i] = true
-      next[i] = t + 20 + Math.random() * 20
       void talk.say(who, text)
-    })
+    }
   }
 }
