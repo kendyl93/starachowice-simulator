@@ -234,13 +234,17 @@ describe('driving feel', () => {
     expect(withoutEsc.finalSlipDeg).toBeLessThan(withoutEsc.maxSlipDeg)
   })
 
-  it('held countersteer stays bounded well past the 2 s test window, the worst case (96 km/h, ESC off)', () => {
-    // Without COUNTERSTEER_YAW_ASSIST, holding the exact same countersteer input past 2 s let yaw
-    // rate — already built up during the undamped brake+coast phase — keep growing the slide for
-    // another ~2.5 s before front-tyre force alone turned it around, overshooting to ~80° and
-    // nearly stalling the car sideways before recovering. 8 s covers that whole arc.
-    const { maxSlipDeg } = handbrakeTurn(96, 8, false, 8)
+  it('held countersteer fully recovers well past the 2 s test window, the worst case (96 km/h, ESC off)', () => {
+    // Holding the exact same countersteer input past 2 s used to let yaw rate — already built up
+    // during the undamped brake+coast phase — keep growing the slide for another ~2.5 s before the
+    // front tyre turned it around, overshooting to ~80° and nearly stalling the car sideways before
+    // recovering. The root cause was the steer-input smoothing meant for an ordinary turn-in
+    // treating a countersteer reversal the same way, costing ~0.44s before full opposite lock was
+    // even requested — see STEER_URGENT_RATE and the counteringSlide-gated full-lock blend in
+    // substep(). 8 s covers the whole arc and confirms a genuine recovery, not just a bounded one.
+    const { maxSlipDeg, finalSlipDeg } = handbrakeTurn(96, 8, false, 8)
     expect(maxSlipDeg).toBeLessThanOrEqual(60)
+    expect(finalSlipDeg).toBeLessThan(5)
   })
 
   it('lateral g stays up through a steady turn instead of collapsing mid-corner (prevAy, not the rotating-frame dvy/dt)', () => {
