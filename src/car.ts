@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { box } from './art'
+import { rig as mergeRigid } from './actors'
 import type { gameAudio } from './audio'
 import { block, canMove, elevation, offset, unobstruct, woodenDeck, type Path, type Point } from './geo'
 import type { Assists } from './input'
@@ -132,12 +133,15 @@ function rig(scene: T.Scene, model: Model, color: number) {
     w.outer = Math.max(w.outer, Math.abs(m.position.x) + m.scale.y / 2)
     w.spin.add(m)
   }
-  for (const w of wheels.values())
+  for (const w of wheels.values()) {
     for (const [h, d] of [
       [0.46, 0.07],
       [0.07, 0.46],
     ])
       box(w.spin, 0xb9b3a5, w.side * (w.outer + 0.004), 0, 0, 0.01, h, d)
+    mergeRigid(w.spin) // tyre, rim and the pale turn-indicator bars: one draw per wheel
+  }
+  mergeRigid(g) // the body panels, now that the wheels have moved into their own groups
   scene.add(g)
   return { g, wheels: [...wheels.values()] }
 }
