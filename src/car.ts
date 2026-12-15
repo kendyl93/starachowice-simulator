@@ -5,7 +5,14 @@ import type { gameAudio } from './audio'
 import { block, canMove, elevation, offset, unobstruct, woodenDeck, type Path, type Point } from './geo'
 import type { Assists } from './input'
 import { carKinds, fleet, sedan, type Model, type Pose } from './traffic'
-import { createVehicleState, stepVehicle, VEHICLE_TYPES, type VehicleParams } from './vehicle'
+import {
+  createVehicleState,
+  stepVehicle,
+  VEHICLE_TYPES,
+  type VehicleParams,
+  type VehicleType,
+} from './vehicle'
+import type { DriveSound } from './carSound'
 
 // Parked cars register here while the world is built; the player can drive any of them.
 type Spot = { p: Point; yaw: number; floor: number; color: number; model: Model; shape: Path; moved: boolean }
@@ -214,8 +221,10 @@ export function cars(
     floor: 0,
     shift: 0,
     kind: VEHICLE_TYPES.cityCar as VehicleParams,
+    kindKey: 'cityCar' as VehicleType,
     // D3's chase cam reads these: a decaying hit strength and a kerb/pothole jolt (the previous
-    // frame's ground tilt, so the jolt is a delta, not a level).
+    // frame's ground tilt, so the jolt is a delta, not a level). The audio side (below) reuses the
+    // same jolt for its suspension `bump` one-shot instead of computing its own.
     impactPulse: 0,
     bumpPulse: 0,
     prevTerrainPitch: 0,
@@ -226,6 +235,36 @@ export function cars(
   const bonnetPos = new T.Vector3(),
     bonnetQuat = new T.Quaternion()
   const moved: Spot[] = []
+  // Reused every frame so the audio update allocates nothing (src/vehicle.ts's own discipline).
+  const dyn: DriveSound = { type: 'cityCar', slip: 0, braking: 0, shift: 0 }
+
+  // How hard the tyres are sliding right now: src/vehicle.ts's own slip-ratio/slip-angle formula,
+  // replayed once a frame (not once a substep — plenty for sound) so squeal doesn't need
+  // vehicle.ts to expose a dedicated field.
+  function wheelSlip() {
+    const { wheelbase, cgToFront, track, wheelRadius, slipRatioPeak, slipAnglePeak } = c.kind
+    const front = cgToFront,
+      rear = wheelbase - cgToFront,
+      half = track / 2
+    let worst = 0
+    for (let i = 0; i < 4; i++) {
+      const isFront = i < 2,
+        wx = isFront ? front : -rear,
+        wy = (i % 2 ? 1 : -1) * half
+      const vxi = c.vx - c.yawRate * wy,
+        vyi = c.vy + c.yawRate * wx
+      const delta = isFront ? c.steer : 0
+      const vLong = vxi * Math.cos(delta) + vyi * Math.sin(delta)
+      const vLat = -vxi * Math.sin(delta) + vyi * Math.cos(delta)
+      const vDen = Math.max(Math.abs(vLong), 1)
+      worst = Math.max(
+        worst,
+        Math.abs((c.wheelSpin[i] * wheelRadius - vLong) / vDen) / slipRatioPeak,
+        Math.abs(Math.atan2(vLat, vDen)) / slipAnglePeak,
+      )
+    }
+    return worst
+  }
 
   // The nearest parked car within a step or two of the player.
   function near(p: Point, floor: number) {
@@ -264,6 +303,7 @@ export function cars(
       prevTerrainRoll: 0,
     })
     c.kind = VEHICLE_TYPES[kind.type]
+    c.kindKey = kind.type
     c.rpm = c.kind.idleRpm
     drive(0, 0, 0, false)
   }
@@ -312,6 +352,7 @@ export function cars(
     stepVehicle(c, c.kind, { gas: throttle, steer, handbrake, stability: assists.stability }, dt)
     c.shift = prevGear !== c.gear && prevGear && c.gear ? 0.22 : Math.max(0, c.shift - dt)
     c.impactPulse = Math.max(0, c.impactPulse - dt * 3)
+    const braking = handbrake ? 1 : throttle < 0 && c.vx > 1 ? Math.min(1, -throttle) : 0
 
     // Sub-steps of at most 15 cm can't cross the 32 cm margin round any wall or car.
     const free = (p: Point, yaw: number) =>
@@ -374,13 +415,19 @@ export function cars(
     c.bumpPulse = Math.max(0, c.bumpPulse - dt * 5, Math.min(1, jolt * 9))
     c.prevTerrainPitch = terrainPitch
     c.prevTerrainRoll = terrainRoll
+    // Edge-triggered on the instant jolt, not the decaying bumpPulse, so one kerb hit is one thump.
+    if (jolt > 0.1 && Math.abs(c.vx) > 0.5) audio.bump(Math.min(1, jolt * 6))
     for (const w of body.wheels) {
       const spin = c.wheelSpin[(w.front ? 0 : 2) + (w.side > 0 ? 1 : 0)]
       if (w.front) w.steer.rotation.y = c.steer
       w.spin.rotation.x -= spin * dt
     }
 
-    audio.car(c.rpm, c.shift ? c.load * 0.3 : c.load, Math.abs(c.vx))
+    dyn.type = c.kindKey
+    dyn.slip = wheelSlip()
+    dyn.braking = braking
+    dyn.shift = c.shift > 0 ? Math.min(1, c.shift / 0.22) : 0
+    audio.car(c.rpm, c.load, Math.abs(c.vx), dyn)
     return dist
   }
 
