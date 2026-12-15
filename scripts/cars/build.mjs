@@ -71,6 +71,10 @@ function quaterniusFixups(doc, { bodyNode, paint, frontLeft, frontRight, backPai
 // use for comparable cars.
 function lousbergFixups(doc, { bodyNode, length, greenhouseEnd }) {
   mergeMaterials(doc, ['citybits_texture'], 'paint')
+  // Unlike the Quaternius/van rigs, this source model has no separate wheel material at all —
+  // body and wheels share the one merged 'paint' slot above, so without this the wheels render
+  // in the car's own paint colour and all but vanish against the wheel arch's shadow.
+  const trim = doc.createMaterial('trim').setBaseColorFactor([0.07, 0.07, 0.08, 1]).setRoughnessFactor(0.6)
   for (const side of ['front_left', 'rear_left', 'front_right', 'rear_right']) {
     const to = {
       front_left: 'wheel_fl',
@@ -80,6 +84,7 @@ function lousbergFixups(doc, { bodyNode, length, greenhouseEnd }) {
     }[side]
     renameNode(doc, `${bodyNode}_wheel_${side}`, to)
     centreWheelOnHub(findNode(doc, to))
+    for (const prim of findNode(doc, to).getMesh().listPrimitives()) prim.setMaterial(trim)
   }
   const root = findNode(doc, bodyNode)
   const glass = doc.createMaterial('glass').setBaseColorFactor([0.1, 0.16, 0.2, 0.35]).setAlphaMode('BLEND')

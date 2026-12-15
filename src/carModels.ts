@@ -17,6 +17,10 @@ const loader = new GLTFLoader()
 loader.setMeshoptDecoder(MeshoptDecoder)
 
 function retarget(scene: T.Group) {
+  // scripts/cars/build.mjs faces every model +Z, but the rest of the game (src/geo.ts's offset(),
+  // car.ts's bonnet-cam anchor) takes forward as -Z — without this, every car visually drives
+  // backwards, nose trailing instead of leading.
+  scene.rotation.y = Math.PI
   scene.traverse((m) => {
     if (!(m instanceof T.Mesh)) return
     const name = (m.material as T.Material).name
