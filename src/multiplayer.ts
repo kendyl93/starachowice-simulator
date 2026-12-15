@@ -4,6 +4,7 @@ import { cleanText, connect, type Mode, type Net, type Player, type Wire } from 
 import { localMode } from './localRoom'
 import type { Marker } from './radar'
 import { remotes as makeRemotes } from './remotes'
+import type { VehicleType } from './vehicle'
 
 // Everything the player sees of other people: avatars, the counter, the player list, toasts and
 // chat. It also names the world keeper, the one window that runs pedestrians and traffic for
@@ -18,6 +19,7 @@ export type Local = {
   stride: number
   airborne: boolean
   carColor: number
+  carType: VehicleType
 }
 const el = (id: string) => document.getElementById(id)!
 const SEND_EVERY = 100,
@@ -64,7 +66,7 @@ export function multiplayer(scene: T.Scene) {
   // --- Pose out ---
   function sendPose() {
     if (!net || !local) return
-    const { x, y, z, yaw, mode, stride, airborne, carColor } = local
+    const { x, y, z, yaw, mode, stride, airborne, carColor, carType } = local
     net.send({
       type: 'pose',
       id: net.id,
@@ -77,6 +79,7 @@ export function multiplayer(scene: T.Scene) {
       stride: round(stride),
       airborne,
       carColor: mode === 'car' ? carColor : undefined,
+      carType: mode === 'car' ? carType : undefined,
       // A hidden tab stops drawing frames, so it cannot keep the world going.
       away: document.hidden || undefined,
     })

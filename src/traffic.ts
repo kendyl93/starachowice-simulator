@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { box, cream, dark, rod } from './art'
+import { carAsset } from './carModels'
+import { paintMaterial } from './carMaterials'
 import { destination, dieselBus, electricBus, LENGTH, paints, WIDTH } from './bus'
 import {
   angle,
@@ -16,87 +17,12 @@ import {
   type Point,
 } from './geo'
 import lines from './lines.json'
-import type { VehicleType } from './vehicle'
+import { CAR_SIZE, type VehicleType } from './vehicle'
 
+// A bus or a one-off bespoke body (src/poludnie.ts's estateCar), drawn procedurally in white so
+// fleet() below can split its parts into a per-instance-coloured body and a fixed, vertex-tinted
+// rest. The five v2 car types instead come from real glTF models — see carFleet().
 export type Model = (g: T.Object3D, c: number) => void
-// The parked hatchback, shared with the static rows. Paint parts use colour c.
-export function sedan(g: T.Object3D, c: number) {
-  box(g, c, 0, 0.63, 0, 1.79, 0.71, 4.16)
-  box(g, 0x344653, 0, 1.183, 0.12, 1.56, 0.58, 2.48)
-  box(g, c, 0, 1.51, 0.12, 1.62, 0.11, 2.54)
-  for (const s of [-1, 1]) {
-    box(g, cream, s * 0.58, 0.739, -2.087, 0.47, 0.2, 0.04)
-    box(g, 0xed472f, s * 0.58, 0.739, 2.087, 0.47, 0.2, 0.04)
-    for (const z of [-1.36, 1.36]) rod(g, dark, s * 0.857, 0.35, z, 0.35, 0.18).rotation.z = Math.PI / 2
-  }
-}
-// A crew-cab pickup: one continuous beltline, a raked windshield, open bed behind.
-export function pickup(g: T.Object3D, c: number) {
-  const glass = 0x2b3744
-  box(g, c, 0, 0.62, 0.3, 1.92, 0.56, 4.7)
-  box(g, c, 0, 0.8, -1.8, 1.86, 0.3, 1.05)
-  box(g, c, 0, 1.03, -0.98, 1.72, 0.26, 1.6)
-  box(g, glass, 0, 1.22, -1.38, 1.5, 0.42, 0.06).rotation.x = 0.8
-  box(g, c, 0, 1.58, -0.98, 1.7, 0.1, 1.6)
-  box(g, glass, 0, 1.24, -0.12, 1.46, 0.32, 0.06).rotation.x = -0.65
-  box(g, 0x11151b, 0, 1.0, 2.6, 1.9, 0.5, 0.06)
-  for (const s of [-1, 1]) {
-    box(g, c, s * 0.78, 1.34, -1.58, 0.1, 0.3, 0.1)
-    box(g, dark, s * 0.75, 1.3, -1.1, 0.14, 0.08, 0.3)
-    box(g, cream, s * 0.58, 0.6, -2.26, 0.44, 0.15, 0.04)
-    box(g, 0xed472f, s * 0.58, 0.6, 2.63, 0.44, 0.16, 0.04)
-    box(g, 0x11151b, s * 0.98, 0.37, 0.3, 0.07, 0.08, 4.3)
-    for (const z of [-1.36, 1.36]) {
-      rod(g, dark, s * 0.95, 0.42, z, 0.42, 0.22).rotation.z = Math.PI / 2
-      rod(g, 0x2c2c2c, s * 0.99, 0.42, z, 0.25, 0.03).rotation.z = Math.PI / 2
-      rod(g, 0x9a9890, s * 1.03, 0.42, z, 0.08, 0.03).rotation.z = Math.PI / 2
-    }
-  }
-}
-// A short, rounded city hatchback with a steep, one-box greenhouse.
-export function cityCar(g: T.Object3D, c: number) {
-  const glass = 0x344653
-  box(g, c, 0, 0.58, 0, 1.62, 0.58, 3.2)
-  box(g, c, 0, 0.78, -1.45, 1.56, 0.26, 0.5)
-  box(g, glass, 0, 1.08, -1.08, 1.4, 0.5, 0.06).rotation.x = 0.68
-  box(g, c, 0, 1.33, -0.5, 1.46, 0.1, 1.0)
-  box(g, glass, 0, 1.06, 0.26, 1.42, 0.5, 0.06).rotation.x = -0.72
-  box(g, glass, 0, 0.78, 1.46, 1.3, 0.3, 0.3).rotation.x = -0.95
-  for (const s of [-1, 1]) {
-    box(g, c, s * 0.68, 1.12, -1.18, 0.08, 0.22, 0.08)
-    box(g, 0x11151b, s * 0.82, 0.86, -0.5, 0.03, 0.26, 0.95)
-    box(g, cream, s * 0.5, 0.64, -1.62, 0.36, 0.14, 0.04)
-    box(g, 0xed472f, s * 0.5, 0.64, 1.6, 0.36, 0.14, 0.04)
-    for (const z of [-0.95, 0.95]) {
-      rod(g, dark, s * 0.78, 0.34, z, 0.34, 0.18).rotation.z = Math.PI / 2
-      rod(g, 0x2c2c2c, s * 0.82, 0.34, z, 0.19, 0.03).rotation.z = Math.PI / 2
-      rod(g, 0x9a9890, s * 0.85, 0.34, z, 0.06, 0.03).rotation.z = Math.PI / 2
-    }
-  }
-}
-// A low, wide coupe: a long raked windshield and a tapering fastback roofline.
-export function sportsCar(g: T.Object3D, c: number) {
-  const glass = 0x14181d
-  box(g, c, 0, 0.46, 0, 1.88, 0.42, 4.3)
-  box(g, c, 0, 0.6, -1.5, 1.8, 0.2, 1.2)
-  box(g, c, 0, 0.78, -0.3, 1.7, 0.2, 2.2)
-  box(g, glass, 0, 0.9, -1.08, 1.3, 0.3, 0.06).rotation.x = 0.98
-  box(g, c, 0, 1.03, -0.7, 1.58, 0.08, 0.95)
-  box(g, glass, 0, 0.94, 0.25, 1.28, 0.34, 0.06).rotation.x = -0.5
-  box(g, c, 0, 0.72, 1.55, 1.86, 0.14, 1.1)
-  box(g, dark, 0, 0.78, 2.12, 1.4, 0.05, 0.1)
-  for (const s of [-1, 1]) {
-    box(g, c, s * 0.7, 0.98, -1.28, 0.07, 0.18, 0.07)
-    box(g, 0x11151b, s * 0.98, 0.26, 0.1, 0.06, 0.07, 3.6)
-    box(g, cream, s * 0.62, 0.52, -2.1, 0.48, 0.13, 0.04)
-    box(g, 0xed472f, s * 0.62, 0.52, 2.08, 0.42, 0.12, 0.04)
-    for (const z of [-1.3, 1.3]) {
-      rod(g, dark, s * 0.94, 0.36, z, 0.36, 0.22).rotation.z = Math.PI / 2
-      rod(g, 0x2c2c2c, s * 0.98, 0.36, z, 0.21, 0.03).rotation.z = Math.PI / 2
-      rod(g, 0x9a9890, s * 1.02, 0.36, z, 0.07, 0.03).rotation.z = Math.PI / 2
-    }
-  }
-}
 
 // Two instanced draws per model: paint takes per-car colour, the rest keeps its own.
 const merged = new Map<Model, T.BufferGeometry[]>()
@@ -136,6 +62,112 @@ export function fleet(parent: T.Object3D, model: Model, max: number, roughness =
   }
   body.setColorAt(0, new T.Color())
   return [body, trim] as const
+}
+
+// One instanced draw per material slot a type's glTF model actually has (paint, glass, trim,
+// headlight, taillight) — paint is always index 0, the rest share their material across every
+// instance of every type, so e.g. all glass draws from the one glassMaterial.
+// mergeGeometries() requires every geometry to share the same attribute set, indexed/non-indexed
+// status, and matching typed-array class per attribute. Meshes pulled from a glTF that happen to
+// share a material slot (e.g. two `trim` meshes) can still differ on all three (one has vertex
+// colors, another doesn't; one is indexed, another isn't; normals may be quantized ints on one mesh
+// and plain floats on another after meshopt compression), so normalize before merging instead of
+// trusting the source models to already agree.
+function toFloat32(attr: T.BufferAttribute) {
+  if (attr.array.constructor === Float32Array && !attr.normalized) return attr
+  const { itemSize, count } = attr
+  const arr = new Float32Array(count * itemSize)
+  for (let i = 0; i < count; i++) for (let j = 0; j < itemSize; j++) arr[i * itemSize + j] = attr.getComponent(i, j)
+  return new T.BufferAttribute(arr, itemSize)
+}
+function normalizeForMerge(geos: T.BufferGeometry[]) {
+  const flat = geos.map((g) => g.toNonIndexed())
+  for (const g of flat) for (const name in g.attributes) g.setAttribute(name, toFloat32(g.getAttribute(name) as T.BufferAttribute))
+  const names = new Set<string>()
+  for (const g of flat) for (const name in g.attributes) names.add(name)
+  for (const g of flat) {
+    for (const name of names) {
+      if (g.getAttribute(name)) continue
+      const ref = flat.find((o) => o.getAttribute(name))!.getAttribute(name)
+      const count = g.getAttribute('position').count
+      g.setAttribute(name, new T.BufferAttribute(new Float32Array(count * ref.itemSize), ref.itemSize))
+    }
+  }
+  return flat
+}
+// A mirrored node (negative-determinant transform, e.g. the van's right-side wheels reusing the
+// left wheel mesh) flips normals correctly under applyMatrix4, but leaves triangle winding
+// unreversed — three.js normally corrects that per-Mesh at render time from the object's own
+// matrix, which no longer exists once the geometry is baked flat into a shared InstancedMesh.
+function reverseWinding(geo: T.BufferGeometry) {
+  const index = geo.getIndex()
+  if (index) {
+    const arr = index.array.slice()
+    for (let i = 0; i < arr.length; i += 3) [arr[i + 1], arr[i + 2]] = [arr[i + 2], arr[i + 1]]
+    geo.setIndex(new T.BufferAttribute(arr, 1))
+    return geo
+  }
+  for (const name in geo.attributes) {
+    const attr = geo.getAttribute(name) as T.BufferAttribute
+    const { array, itemSize } = attr
+    for (let i = 0; i < attr.count; i += 3) {
+      for (let j = 0; j < itemSize; j++) {
+        const a = (i + 1) * itemSize + j,
+          b = (i + 2) * itemSize + j
+        ;[array[a], array[b]] = [array[b], array[a]]
+      }
+    }
+    attr.needsUpdate = true
+  }
+  return geo
+}
+const carGeometry = new Map<VehicleType, [T.Material, T.BufferGeometry][]>()
+function carGroups(type: VehicleType) {
+  if (!carGeometry.has(type)) {
+    const template = carAsset(type).lod0
+    template.updateMatrixWorld(true)
+    const byMaterial = new Map<T.Material, T.BufferGeometry[]>()
+    template.traverse((m) => {
+      if (!(m instanceof T.Mesh)) return
+      // glTF geometry from scripts/cars/build.mjs keeps POSITION/NORMAL quantized as normalized
+      // int8/int16 attributes (KHR_mesh_quantization) for compact GPU memory. applyMatrix4() reads
+      // those correctly (denormalized), but writes the real-world-scale result straight back into
+      // the same integer buffer, which can only hold [-1, 1] — silently truncating every vertex.
+      // Dequantize to plain float32 first so the bake has somewhere real to write the result.
+      const geo = (m.geometry as T.BufferGeometry).clone()
+      for (const name in geo.attributes)
+        geo.setAttribute(name, toFloat32(geo.getAttribute(name) as T.BufferAttribute))
+      geo.applyMatrix4(m.matrixWorld)
+      if (m.matrixWorld.determinant() < 0) reverseWinding(geo)
+      const mat = m.material as T.Material
+      if (!byMaterial.has(mat)) byMaterial.set(mat, [])
+      byMaterial.get(mat)!.push(geo)
+    })
+    const groups = [...byMaterial.entries()].sort(([a]) => (a === paintMaterial ? -1 : 0))
+    carGeometry.set(
+      type,
+      groups.map(([mat, geos]): [T.Material, T.BufferGeometry] => [
+        mat,
+        mergeGeometries(normalizeForMerge(geos)),
+      ]),
+    )
+  }
+  return carGeometry.get(type)!
+}
+export function carFleet(parent: T.Object3D, type: VehicleType, max: number) {
+  const meshes = carGroups(type).map(
+    ([mat, geo], i) => new T.InstancedMesh(geo, i === 0 ? mat.clone() : mat, max),
+  )
+  for (const m of meshes) {
+    m.castShadow = m.receiveShadow = true
+    m.count = 0
+    // The container itself never moves; only its per-instance matrices do, which
+    // live in a separate buffer updateMatrixWorld never touches.
+    m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false
+    parent.add(m)
+  }
+  meshes[0].setColorAt(0, new T.Color())
+  return meshes as readonly T.InstancedMesh[]
 }
 
 // km/h ÷ 3.6. Unnamed service ways are parking aisles and driveways.
@@ -204,8 +236,9 @@ const MAX = 22,
   FLEET = 48,
   COACHES = 6,
   RADIUS = 230,
-  HALF_W = 0.92,
-  HALF_L = 2.12,
+  // The player's own car size for gap checks only approximates the actual driven type.
+  HALF_W = CAR_SIZE.estate.wid,
+  HALF_L = CAR_SIZE.estate.len,
   BUSES = 2,
   BUS_LIMIT = 10,
   // Buses keep to the kerb and stop with the front door at the shelter.
@@ -213,16 +246,12 @@ const MAX = 22,
   DOOR = 4.6,
   DWELL = 9,
   BUS_KINDS = 2
-// Car body shapes AI traffic and the parked rows pick from, each with its own collision size and
-// handling. `top`/`pull`/`lock`/`grip` drive AI traffic's own kinematic movement (unchanged by
-// D2); `limitMult`/`accel` shape how an AI car of this kind paces itself against the road's
-// signed limit. `type` picks the sim-lite physics the player's own car (src/car.ts) uses when it
-// drives this model — until J1 brings the 5 new glTF models, each current model stands in for
-// its nearest v2 type: city car to city car, sedan to estate, pickup to SUV, sports car to
-// hatchback. No current model maps to the delivery van; its parameters exist in src/vehicle.ts
-// ready for when J1 adds it.
+// The five v2 car types AI traffic and the parked rows pick from, each with its own collision
+// size (src/vehicle.ts's CAR_SIZE) and handling. `top`/`pull`/`lock`/`grip` drive AI traffic's own
+// kinematic movement (unchanged by D2); `limitMult`/`accel` shape how an AI car of this kind
+// paces itself against the road's signed limit. `type` also picks the sim-lite physics the
+// player's own car (src/car.ts) uses when it drives this model.
 export const carKinds: {
-  model: Model
   type: VehicleType
   len: number
   wid: number
@@ -233,54 +262,11 @@ export const carKinds: {
   limitMult: number
   accel: number
 }[] = [
-  {
-    model: sedan,
-    type: 'estate',
-    len: HALF_L,
-    wid: HALF_W,
-    top: 29,
-    pull: 5.8,
-    lock: 0.6,
-    grip: 1,
-    limitMult: 1,
-    accel: 2.6,
-  },
-  {
-    model: pickup,
-    type: 'suv',
-    len: 2.6,
-    wid: 1.0,
-    top: 24,
-    pull: 4.6,
-    lock: 0.48,
-    grip: 0.85,
-    limitMult: 0.85,
-    accel: 2.0,
-  },
-  {
-    model: cityCar,
-    type: 'cityCar',
-    len: 1.75,
-    wid: 0.85,
-    top: 23,
-    pull: 5.6,
-    lock: 0.72,
-    grip: 1.15,
-    limitMult: 0.95,
-    accel: 2.4,
-  },
-  {
-    model: sportsCar,
-    type: 'hatchback',
-    len: 2.3,
-    wid: 0.98,
-    top: 41,
-    pull: 9.5,
-    lock: 0.5,
-    grip: 1.2,
-    limitMult: 1.25,
-    accel: 3.6,
-  },
+  { type: 'cityCar', ...CAR_SIZE.cityCar, top: 23, pull: 5.6, lock: 0.72, grip: 1.15, limitMult: 0.95, accel: 2.4 },
+  { type: 'hatchback', ...CAR_SIZE.hatchback, top: 27, pull: 6.4, lock: 0.62, grip: 1.08, limitMult: 1, accel: 2.9 },
+  { type: 'estate', ...CAR_SIZE.estate, top: 29, pull: 5.8, lock: 0.56, grip: 1, limitMult: 1, accel: 2.5 },
+  { type: 'suv', ...CAR_SIZE.suv, top: 25, pull: 4.8, lock: 0.48, grip: 0.88, limitMult: 0.88, accel: 2.1 },
+  { type: 'van', ...CAR_SIZE.van, top: 22, pull: 4, lock: 0.42, grip: 0.78, limitMult: 0.78, accel: 1.6 },
 ]
 // Valid `kind` values in a CarRow: a carKinds index, or carKinds.length + a bus model index.
 export const KIND_COUNT = carKinds.length + BUS_KINDS
@@ -362,10 +348,10 @@ export function traffic(scene: T.Scene) {
   const edges = nodes.flatMap((n, from) => n.next.map((e) => ({ from, ...e })))
   console.info(`Traffic: ${streets} streets, ${edges.length / 2} edges, ${nodes.length} nodes`)
 
-  const carFleets = carKinds.map(({ model }) => {
-    const pair = fleet(scene, model, FLEET)
-    for (const m of pair) m.frustumCulled = false
-    return pair
+  const carFleets = carKinds.map(({ type }) => {
+    const group = carFleet(scene, type, FLEET)
+    for (const m of group) m.frustumCulled = false
+    return group
   })
   const routes = runs()
   const coaches = [electricBus, dieselBus].map((model) => {
@@ -753,22 +739,23 @@ export function traffic(scene: T.Scene) {
       pose.rotation.set(Math.atan2(hf - hr, 2 * axle) + T.MathUtils.clamp(c.lean, -6, 6) * 0.004, c.yaw, 0)
       pose.updateMatrix()
       const kind = c.bus ? carKinds.length + c.bus.model : c.kind,
-        [paint, rest] = kind < carKinds.length ? carFleets[kind] : coaches[kind - carKinds.length],
+        group = kind < carKinds.length ? carFleets[kind] : coaches[kind - carKinds.length],
         max = kind < carKinds.length ? FLEET : COACHES,
         i = counts[kind]++
       if (i >= max) continue
-      paint.setMatrixAt(i, pose.matrix)
-      rest.setMatrixAt(i, pose.matrix)
-      paint.setColorAt(i, c.color)
+      for (const m of group) m.setMatrixAt(i, pose.matrix)
+      group[0].setColorAt(i, c.color)
       if (c.bus) {
         c.bus.look.position.copy(pose.position)
         c.bus.look.rotation.copy(pose.rotation)
       }
     }
-    for (const [kind, [paint, rest]] of [...carFleets, ...coaches].entries()) {
-      paint.count = rest.count = counts[kind]
-      paint.instanceMatrix.needsUpdate = rest.instanceMatrix.needsUpdate = true
-      paint.instanceColor!.needsUpdate = true
+    for (const [kind, group] of [...carFleets, ...coaches].entries()) {
+      for (const m of group) {
+        m.count = counts[kind]
+        m.instanceMatrix.needsUpdate = true
+      }
+      group[0].instanceColor!.needsUpdate = true
     }
   }
   // Nearest cars first, for the traffic voices and the distant hum.

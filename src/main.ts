@@ -10,6 +10,7 @@ import { gameAudio } from './audio'
 import { belfry } from './bells'
 import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
 import { createCarCamera } from './camera'
+import { loadCarModels } from './carModels'
 import { captureSky, sunlight } from './environment'
 import { createInput } from './input'
 import {
@@ -207,6 +208,7 @@ async function init() {
   const benchRun = MEASURE ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
   const updateWorld = await world(scene, () => PRESETS[preset].cellDrawDistance)
+  await loadCarModels()
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio, input.rumble, input.assists)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
@@ -366,7 +368,13 @@ async function init() {
   }
   function pause() {
     audio.silence()
-    dialog(district(position), 'Pauza', 'Krysia też musi czasem odpocząć.', 'Wznów')
+    dialog(
+      district(position),
+      'Pauza',
+      'Krysia też musi czasem odpocząć.\n\n' +
+        'Modele samochodów: Car i SUV — Quaternius (CC0) • Car Hatchback i Stationwagon — Kay Lousberg (CC0) • Generic Van — PuKkBuMXDD (CC-BY 3.0, poly.pizza/u/PuKkBuMXDD)',
+      'Wznów',
+    )
     el('back').hidden = false
     el('back').textContent = 'Od początku'
     el('back').onclick = () => {
@@ -737,6 +745,7 @@ async function init() {
       stride,
       airborne: height > 0,
       carColor: car.color(),
+      carType: car.type() ?? 'estate',
     })
     player.root.rotation.y = facing
     player.animate(elapsed, step, stride, riding, height > 0)
