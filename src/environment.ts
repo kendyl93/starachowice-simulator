@@ -111,9 +111,12 @@ function lake(scene: T.Scene) {
 
 export function atmosphere(scene: T.Scene) {
   // Thinned from 0.00248 (fully opaque by ~900m, hiding the town itself in
-  // murk) so the R5 terrain backdrop is visible out to its 5km edge, fading
-  // into haze the way Slow Roads does rather than hitting a wall of fog.
-  scene.fog = new T.FogExp2(0xe2c6a0, 0.00055)
+  // murk). 0.00055 still put the ring (starts 3.4km out) at ~97% fog --
+  // visually indistinguishable from the sky, not the intended haze. At
+  // 0.00014 the ring's near edge reads at ~20% fog and its 5km outer edge at
+  // ~38%, so the backdrop is visible with haze deepening toward the horizon
+  // the way Slow Roads does, rather than hitting a wall of fog.
+  scene.fog = new T.FogExp2(0xe2c6a0, 0.00014)
   const { mesh, timeUniform } = sky(scene)
   lake(scene)
   return (t: number, camera: T.Camera) => {

@@ -445,7 +445,13 @@ function approach(g: T.Group, stair: Stair, yaw: number, index: number) {
     const along = Math.max(4.27, -dx * Math.sin(dir) - dz * Math.cos(dir))
     const spot = offset(door, dir, side * Math.max(1.3, Math.abs(cross)), along)
     const seatYaw = dir + (side * Math.PI) / 2
-    prop('bench', spot, seatYaw)
+    const seat = group(g, spot, seatYaw, land(spot))
+    for (const s of [-1, 1]) {
+      box(seat, 0x232326, s * 0.58, 0.24, 0, 0.075, 0.475, 0.52)
+      box(seat, 0x232326, s * 0.58, 0.663, 0.214, 0.062, 0.562, 0.058)
+    }
+    for (let i = 0; i < 4; i++) box(seat, 0x8d4e2c, 0, 0.478, 0.123 * i - 0.191, 1.62, 0.068, 0.105)
+    for (let i = 0; i < 3; i++) box(seat, 0x975638, 0, 0.619 + i * 0.133, 0.171, 1.62, 0.108, 0.054)
     prop('bin', offset(spot, seatYaw, 1.4, -0.3), seatYaw)
     block(spot, 1.62, 0.51, seatYaw)
     seats.push({ p: spot, yaw: seatYaw })
@@ -557,7 +563,13 @@ export function lelewelaStreet(g: T.Group, car: ParkCar) {
     [1324, -950],
     [1355, -941],
   ] as Point[]) {
-    prop('street-lamp', p, Math.PI / 2)
+    // Tall grey pole with an arm over the carriageway, like the lamps along Wysockiego.
+    const pole = group(g, p, Math.PI / 2, land(p))
+    rod(pole, 0x6a6d70, 0, 3.3, 0, 0.075, 6.6)
+    rod(pole, 0x5a5d60, 0, 0.45, 0, 0.12, 0.9)
+    beam(pole, 0x6a6d70, [0, 6.5, 0], [1.3, 7.05, 0], 0.06)
+    box(pole, 0x585b5e, 1.6, 7.05, 0, 0.95, 0.15, 0.38)
+    box(pole, cream, 1.6, 6.97, 0, 0.8, 0.04, 0.3)
   }
   // Weeping willows on the Dwernickiego lawns, as seen from the street.
   for (const p of [

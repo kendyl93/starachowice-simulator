@@ -10,9 +10,9 @@ screen in-game once J1 ships it.)
 
 ## Street props (R6)
 
-- Street Lamp 01 — Josh Dean, CC0, https://polyhaven.com/a/street_lamp_01
-- Painted Wooden Bench — Kirill Sannikov, CC0, https://polyhaven.com/a/painted_wooden_bench
-- Metal Trash Can — GurJas Studios, CC0, https://polyhaven.com/a/metal_trash_can
+- Metal Trash Can — GurJas Studios, CC0, https://polyhaven.com/a/metal_trash_can (the street lamp and
+  bench stay code-built — see `src/poludnie.ts`/`lelewela.ts` — no CC0 match on Poly Haven's catalog
+  fit a PRL-era osiedle)
 
 ## Engine audio (D4)
 

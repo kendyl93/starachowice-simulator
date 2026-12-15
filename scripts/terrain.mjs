@@ -170,11 +170,13 @@ function inside([x, z], p) {
   return result
 }
 
-// One canopy point per ~350m^2 of forest, rejection-sampled against each
+// One canopy point per ~130m^2 of forest, rejection-sampled against each
 // polygon's bbox; capped so a big forest doesn't bloat the file or the
-// instance count the placeholder canopy has to draw.
-const DENSITY = 350
-const MAX_FOREST_POINTS = 6000
+// instance count the placeholder canopy has to draw. Dense enough that the
+// oversized canopy instances in terrain.ts overlap into a solid tree line
+// instead of reading as sparse individual trees.
+const DENSITY = 130
+const MAX_FOREST_POINTS = 16000
 const forestPoints = []
 for (const { refs } of forestWays) {
   const p = polygon(refs)

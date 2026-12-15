@@ -16,11 +16,14 @@ await mkdir(OUT, { recursive: true })
 
 // slug: the Poly Haven asset id. out: the folder name under public/models/props.
 // simplify: the triangle-ratio target for the LOD1 pass.
-const PROPS = [
-  { slug: 'street_lamp_01', out: 'street-lamp', simplify: 0.35 },
-  { slug: 'painted_wooden_bench', out: 'bench', simplify: 0.4 },
-  { slug: 'metal_trash_can', out: 'bin', simplify: 0.45 },
-]
+//
+// The street lamp and bench stay code-built (see src/poludnie.ts, lelewela.ts):
+// Poly Haven's whole catalog (522 models) has no plain modern street lamp or
+// concrete/metal-legged park bench — street_lamp_01/02 are both ornate
+// Victorian lampposts (wrong era for a PRL-era osiedle) and the only
+// single-mesh bench, painted_wooden_bench, reads as an indoor farmhouse
+// stool. The bin had no code-built equivalent, so it's the one real swap.
+const PROPS = [{ slug: 'metal_trash_can', out: 'bin', simplify: 0.07 }]
 // 1k: these are small, instanced, and usually seen from several metres away
 // while driving or walking — 2k/4k textures only bloated the download for
 // detail nobody sees.
@@ -75,6 +78,9 @@ async function gltfpackBinary() {
   return bin
 }
 
+// simplify is the ratio applied to the main (always-instanced) model itself,
+// to hit the triangle budget for small, far-instanced street furniture — not
+// just the unused LOD1 pass. LOD1 gets an extra half-cut on top of that.
 async function pack(gltfpack, gltfPath, outDir, name, simplify) {
   await mkdir(outDir, { recursive: true })
   await run(gltfpack.pathname, [
@@ -84,6 +90,10 @@ async function pack(gltfpack, gltfPath, outDir, name, simplify) {
     new URL(`${name}.glb`, outDir).pathname,
     '-cc', // highest-ratio Meshopt compression
     '-tc', // KTX2/BasisU textures
+    '-si',
+    String(simplify),
+    '-sa', // disregard quality to actually hit the ratio — these are tiny, far-instanced props
+    '-sp', // allow simplifying across UV/normal seams, or -sa alone plateaus well above budget
   ])
   await run(gltfpack.pathname, [
     '-i',
@@ -93,7 +103,9 @@ async function pack(gltfpack, gltfPath, outDir, name, simplify) {
     '-cc',
     '-tc',
     '-si',
-    String(simplify),
+    String(simplify * 0.5),
+    '-sa',
+    '-sp',
   ])
 }
 

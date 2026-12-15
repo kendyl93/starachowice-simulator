@@ -24,6 +24,13 @@ async function loadJSON<T>(path: string) {
   return (await (await fetch(`${import.meta.env.BASE_URL}terrain/${path}`)).json()) as T
 }
 
+// The real relief here (Copernicus DEM, ~170m peak-to-trough across the whole
+// 10km square) reads as nearly flat at ring distance once perspective and fog
+// compress it — exaggerated so the hills actually show, the way a real hazy
+// hillside looks taller than its surveyed height once you're looking at it
+// from a few km off.
+const HEIGHT_EXAGGERATION = 1.4
+
 function heightSampler(meta: HeightmapMeta, heights: Int16Array) {
   const { size, halfExtent } = meta
   return (x: number, z: number) => {
@@ -38,13 +45,15 @@ function heightSampler(meta: HeightmapMeta, heights: Int16Array) {
       b = at(x0 + 1, z0),
       c = at(x0, z0 + 1),
       d = at(x0 + 1, z0 + 1)
-    return a * (1 - tx) * (1 - tz) + b * tx * (1 - tz) + c * (1 - tx) * tz + d * tx * tz
+    const h = a * (1 - tx) * (1 - tz) + b * tx * (1 - tz) + c * (1 - tx) * tz + d * tx * tz
+    return h * HEIGHT_EXAGGERATION
   }
 }
 
-// Ground colour by relative height: lowland green through to bare upland
-// grey-brown, the same palette a hazy hillside reads as from a few km off.
-const low = new T.Color(0x5f6e3f),
+// Ground colour by relative height: the same olive-khaki as environment.ts's
+// grass() base colour at the seam (#838248), through to bare upland grey-brown
+// — the palette a hazy hillside reads as from a few km off.
+const low = new T.Color(0x838248),
   mid = new T.Color(0x6c6448),
   high = new T.Color(0x8b8575)
 function groundColor(h: number) {
@@ -96,36 +105,62 @@ function backdropRing(sample: (x: number, z: number) => number, outer: number) {
 // A simple instanced canopy stand-in for the backdrop forest, kept behind
 // this one function so the parallel R4 PR's billboard impostors can replace
 // it later by swapping this body for a call into its forestImpostors API.
+// Rounded (icosahedron, not a pointed cone) and oversized so neighbouring
+// instances overlap into one dark canopy mass instead of reading as sparse
+// individual trees, which is what the ~350m² sampling spacing looks like at
+// a cone's actual footprint.
+const canopyBase = new T.Color(0x2e3d1f)
 export function forestImpostors(points: [number, number][], sample: (x: number, z: number) => number) {
-  const geo = new T.ConeGeometry(1, 1, 6)
-  const mat = new T.MeshStandardMaterial({ color: 0x3c4a2a, flatShading: true, roughness: 1 })
+  const geo = new T.IcosahedronGeometry(1, 0)
+  const mat = new T.MeshStandardMaterial({ color: 0xffffff, flatShading: true, roughness: 1 })
   const canopy = new T.InstancedMesh(geo, mat, points.length)
   canopy.castShadow = canopy.receiveShadow = false
   const m = new T.Object3D()
+  const tint = canopyBase.clone()
   points.forEach(([x, z], i) => {
-    const h = 6 + rand() * 9
-    m.position.set(x, sample(x, z) + h / 2, z)
-    m.scale.set(h * (0.4 + rand() * 0.2), h, h * (0.4 + rand() * 0.2))
+    const h = 9 + rand() * 10
+    const spread = h * (0.85 + rand() * 0.35) // wide relative to height: canopies touch, not cones
+    m.position.set(x, sample(x, z) + h * 0.45, z)
+    m.scale.set(spread, h, spread)
     m.rotation.y = rand() * Math.PI
     m.updateMatrix()
     canopy.setMatrixAt(i, m.matrix)
+    tint.setRGB(canopyBase.r, canopyBase.g, canopyBase.b).offsetHSL(0, 0, (rand() - 0.5) * 0.08)
+    canopy.setColorAt(i, tint)
   })
   return canopy
 }
 
 // Merged low-poly boxes: the real town's silhouette beyond the map, seen
-// only as shapes in the haze, so flat extrusions read fine from here.
+// only as shapes in the haze. A flat grey-brown read as plain boxes, so each
+// building gets a light wall colour and one of two roof colours (red-brick or
+// grey-slate, like the real town) painted per vertex by face orientation —
+// still one draw call, just two colours instead of one.
+const wallColor = new T.Color(0xcfc6ad)
+const roofColors = [new T.Color(0x8a4233), new T.Color(0x6b6963)]
+function colorizeBuilding(geo: T.BufferGeometry) {
+  geo.computeVertexNormals()
+  const normal = geo.getAttribute('normal')
+  const roof = roofColors[rand() < 0.5 ? 0 : 1]
+  const colors = new Float32Array(normal.count * 3)
+  for (let i = 0; i < normal.count; i++) {
+    const c = normal.getY(i) > 0.5 ? roof : wallColor
+    colors.set([c.r, c.g, c.b], i * 3)
+  }
+  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
+  return geo
+}
 function townSilhouette(buildings: Cover['buildings'], sample: (x: number, z: number) => number) {
   const parts = buildings.map(({ p, h }) => {
     const shape = new T.Shape(p.map(([x, z]) => new T.Vector2(x, -z)))
     const geo = new T.ExtrudeGeometry(shape, { depth: h, bevelEnabled: false }).rotateX(-Math.PI / 2)
     const [x0, z0] = p[0]
     geo.translate(0, sample(x0, z0), 0)
-    return geo
+    return colorizeBuilding(geo)
   })
   const mesh = new T.Mesh(
     mergeGeometries(parts),
-    new T.MeshStandardMaterial({ color: 0x766f63, flatShading: true, roughness: 1 }),
+    new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 }),
   )
   mesh.castShadow = mesh.receiveShadow = false
   mesh.frustumCulled = false

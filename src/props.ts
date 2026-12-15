@@ -5,16 +5,20 @@ import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js'
 import { land, type Point } from './geo'
 
-// Code-built street furniture, replaced by CC0 glTF models (R6): each kind is
-// one instanced draw per geometry group, built once every street file has
-// registered its placements. A LOD1 glb ships next to each model (gltfpack
-// -si, scripts/props.mjs) for a future PR; wiring up live LOD switching here
-// would double these draw calls for furniture too small to tell apart at the
+// Code-built street furniture, replaced by a CC0 glTF model where one exists
+// (R6): one instanced draw per geometry group, built once the street files
+// have registered their placements. No CC0 street lamp or park bench on Poly
+// Haven's catalog matched a PRL-era osiedle (only ornate Victorian lampposts
+// and an indoor-looking farmhouse bench) — those stay code-built. The bin had
+// no code-built equivalent to begin with, so it's the one prop actually
+// replaced here. A LOD1 glb ships alongside it (gltfpack -si,
+// scripts/props.mjs) for a future PR; wiring up live LOD switching here would
+// double its draw calls for furniture too small to tell apart at the
 // distance where it would matter, so only the full-detail model is instanced.
-export type PropKind = 'street-lamp' | 'bench' | 'bin'
-const FOLDER: Record<PropKind, string> = { 'street-lamp': 'street-lamp', bench: 'bench', bin: 'bin' }
+export type PropKind = 'bin'
+const FOLDER: Record<PropKind, string> = { bin: 'bin' }
 
-const placements: Record<PropKind, { p: Point; yaw: number }[]> = { 'street-lamp': [], bench: [], bin: [] }
+const placements: Record<PropKind, { p: Point; yaw: number }[]> = { bin: [] }
 
 // Called from the street files while building the static world, same as the
 // box()/rod() calls it replaces: queues an instance at this position and yaw.
@@ -39,8 +43,13 @@ export async function bakeProps(renderer: T.WebGLRenderer | WebGPURenderer, g: T
     gltf.scene.updateMatrixWorld(true)
     const mesh = gltf.scene.getObjectByProperty('type', 'Mesh') as T.Mesh
     local.copy(mesh.matrixWorld)
-    const batch = new T.InstancedMesh(mesh.geometry, mesh.material, list.length)
-    batch.castShadow = batch.receiveShadow = true
+    const material = (mesh.material as T.MeshStandardMaterial).clone()
+    // The source texture reads rusty orange; this is the one street-furniture
+    // kind with no better CC0 match, so tint it towards a plain galvanised
+    // grey municipal bin rather than reprocessing the texture itself.
+    if (kind === 'bin') material.color.setHex(0x9a9d9f)
+    const batch = new T.InstancedMesh(mesh.geometry, material, list.length)
+    batch.castShadow = batch.receiveShadow = false // small and far enough from the sun's shadow frustum edge to skip
     list.forEach(({ p, yaw }, i) => {
       position.set(p[0], land(p), p[1])
       quaternion.setFromAxisAngle(up, yaw)
