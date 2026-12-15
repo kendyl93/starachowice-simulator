@@ -361,16 +361,6 @@ function plum(g: T.Group, p: Point, s = 1) {
     oval(tree, c, x * s, y * s, z * s, r * s, r * 0.85 * s, r * s)
   block(p, 0.45)
 }
-function willow(g: T.Group, p: Point) {
-  const tree = group(g, p, 0, land(p))
-  rod(tree, 0x54463a, 0, 1.6, 0, 0.14, 3.2)
-  oval(tree, 0x8da24e, 0, 4.9, 0, 2.5, 1.7, 2.5)
-  for (let i = 0; i < 9; i++) {
-    const a = (i / 9) * Math.PI * 2
-    oval(tree, i % 2 ? 0x7e9444 : 0x6f8a3d, Math.cos(a) * 2.35, 2.9, Math.sin(a) * 2.35, 0.5, 1.8, 0.5)
-  }
-  block(p, 0.4)
-}
 
 function approach(g: T.Group, stair: Stair, yaw: number, index: number) {
   const { door, garages, bench } = stair
@@ -378,7 +368,17 @@ function approach(g: T.Group, stair: Stair, yaw: number, index: number) {
   addStoop(door, yaw)
   // Green lawn between the paving, down to the street footway.
   const toKerb = (x: number) => driveLength(door, yaw, x) + 0.7
-  surface(bay, [[-stair.left, 0.6], [stair.right, 0.6], [stair.right, -toKerb(stair.right)], [-stair.left, -toKerb(-stair.left)]], lawn, 0.02)
+  surface(
+    bay,
+    [
+      [-stair.left, 0.6],
+      [stair.right, 0.6],
+      [stair.right, -toKerb(stair.right)],
+      [-stair.left, -toKerb(-stair.left)],
+    ],
+    lawn,
+    0.02,
+  )
   // Planting beside the path and the ramp: round shrubs, thuja, the odd plum tree.
   for (const s of [-1, 1]) {
     shrub(bay, s * 1.75, -3.6, 0.5, index + (s + 1))
@@ -510,7 +510,8 @@ function parkingAndGreen(g: T.Group, car: ParkCar) {
 
 export function lelewelaStreet(g: T.Group, car: ParkCar) {
   let n = 0
-  for (const b of lelewela) for (const stair of b.stairs) approach(g, stair, (-b.degrees * Math.PI) / 180, n++)
+  for (const b of lelewela)
+    for (const stair of b.stairs) approach(g, stair, (-b.degrees * Math.PI) / 180, n++)
   parkingAndGreen(g, car)
   const paving = texture(256, (c) => {
     // Grey concrete block paving laid in a running bond, with red courses.
@@ -558,12 +559,9 @@ export function lelewelaStreet(g: T.Group, car: ParkCar) {
     box(pole, 0x585b5e, 1.6, 7.05, 0, 0.95, 0.15, 0.38)
     box(pole, cream, 1.6, 6.97, 0, 0.8, 0.04, 0.3)
   }
-  // Weeping willows on the Dwernickiego lawns, as seen from the street.
-  for (const p of [
-    [1226, -960],
-    [1201, -975],
-  ] as Point[])
-    willow(g, p)
+  // The Dwernickiego lawn trees (formerly box-built weeping willows here)
+  // are replanted as instanced linden/maple in src/vegetation.ts's
+  // scatterPlaces(), at the same two points.
   const bump = group(g, [1198.5, -960.9], 0.797, 24)
   for (let i = -5; i <= 5; i++)
     box(bump, i % 2 ? 0x96473c : 0xd4c7ad, i * 0.435, 0.083, 0, 0.43, 0.091, 0.596)

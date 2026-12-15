@@ -1,0 +1,277 @@
+{
+  "pine": {
+    "variants": [
+      {
+        "seed": 1,
+        "height": 12.4,
+        "radius": 1.3,
+        "lods": {
+          "full": {
+            "file": "pine-0-full.glb",
+            "triangles": 1254,
+            "bytes": 16076
+          },
+          "mid": {
+            "file": "pine-0-mid.glb",
+            "triangles": 228,
+            "bytes": 6204
+          }
+        }
+      },
+      {
+        "seed": 98,
+        "height": 11.99,
+        "radius": 1.15,
+        "lods": {
+          "full": {
+            "file": "pine-1-full.glb",
+            "triangles": 1254,
+            "bytes": 16044
+          },
+          "mid": {
+            "file": "pine-1-mid.glb",
+            "triangles": 228,
+            "bytes": 6212
+          }
+        }
+      },
+      {
+        "seed": 195,
+        "height": 10.99,
+        "radius": 1.41,
+        "lods": {
+          "full": {
+            "file": "pine-2-full.glb",
+            "triangles": 1254,
+            "bytes": 16068
+          },
+          "mid": {
+            "file": "pine-2-mid.glb",
+            "triangles": 228,
+            "bytes": 6212
+          }
+        }
+      }
+    ]
+  },
+  "birch": {
+    "variants": [
+      {
+        "seed": 1,
+        "height": 14.97,
+        "radius": 3.63,
+        "lods": {
+          "full": {
+            "file": "birch-0-full.glb",
+            "triangles": 1204,
+            "bytes": 15220
+          },
+          "mid": {
+            "file": "birch-0-mid.glb",
+            "triangles": 248,
+            "bytes": 6360
+          }
+        }
+      },
+      {
+        "seed": 98,
+        "height": 15.33,
+        "radius": 2.75,
+        "lods": {
+          "full": {
+            "file": "birch-1-full.glb",
+            "triangles": 1204,
+            "bytes": 15208
+          },
+          "mid": {
+            "file": "birch-1-mid.glb",
+            "triangles": 248,
+            "bytes": 6348
+          }
+        }
+      },
+      {
+        "seed": 195,
+        "height": 15.16,
+        "radius": 3.53,
+        "lods": {
+          "full": {
+            "file": "birch-2-full.glb",
+            "triangles": 1204,
+            "bytes": 15208
+          },
+          "mid": {
+            "file": "birch-2-mid.glb",
+            "triangles": 248,
+            "bytes": 6364
+          }
+        }
+      }
+    ]
+  },
+  "linden": {
+    "variants": [
+      {
+        "seed": 1,
+        "height": 13.39,
+        "radius": 4.82,
+        "lods": {
+          "full": {
+            "file": "linden-0-full.glb",
+            "triangles": 2548,
+            "bytes": 31284
+          },
+          "mid": {
+            "file": "linden-0-mid.glb",
+            "triangles": 380,
+            "bytes": 8176
+          }
+        }
+      },
+      {
+        "seed": 98,
+        "height": 12.82,
+        "radius": 4.89,
+        "lods": {
+          "full": {
+            "file": "linden-1-full.glb",
+            "triangles": 2548,
+            "bytes": 31404
+          },
+          "mid": {
+            "file": "linden-1-mid.glb",
+            "triangles": 380,
+            "bytes": 8184
+          }
+        }
+      },
+      {
+        "seed": 195,
+        "height": 13.13,
+        "radius": 4.4,
+        "lods": {
+          "full": {
+            "file": "linden-2-full.glb",
+            "triangles": 2548,
+            "bytes": 31612
+          },
+          "mid": {
+            "file": "linden-2-mid.glb",
+            "triangles": 380,
+            "bytes": 8188
+          }
+        }
+      }
+    ]
+  },
+  "oak": {
+    "variants": [
+      {
+        "seed": 1,
+        "height": 12.4,
+        "radius": 5.66,
+        "lods": {
+          "full": {
+            "file": "oak-0-full.glb",
+            "triangles": 1828,
+            "bytes": 22588
+          },
+          "mid": {
+            "file": "oak-0-mid.glb",
+            "triangles": 312,
+            "bytes": 7156
+          }
+        }
+      },
+      {
+        "seed": 98,
+        "height": 13.59,
+        "radius": 5.58,
+        "lods": {
+          "full": {
+            "file": "oak-1-full.glb",
+            "triangles": 1828,
+            "bytes": 22536
+          },
+          "mid": {
+            "file": "oak-1-mid.glb",
+            "triangles": 312,
+            "bytes": 7164
+          }
+        }
+      },
+      {
+        "seed": 195,
+        "height": 12.51,
+        "radius": 5.79,
+        "lods": {
+          "full": {
+            "file": "oak-2-full.glb",
+            "triangles": 1828,
+            "bytes": 22528
+          },
+          "mid": {
+            "file": "oak-2-mid.glb",
+            "triangles": 312,
+            "bytes": 7176
+          }
+        }
+      }
+    ]
+  },
+  "maple": {
+    "variants": [
+      {
+        "seed": 1,
+        "height": 13.74,
+        "radius": 4.81,
+        "lods": {
+          "full": {
+            "file": "maple-0-full.glb",
+            "triangles": 2276,
+            "bytes": 28436
+          },
+          "mid": {
+            "file": "maple-0-mid.glb",
+            "triangles": 344,
+            "bytes": 7724
+          }
+        }
+      },
+      {
+        "seed": 98,
+        "height": 13.42,
+        "radius": 4.92,
+        "lods": {
+          "full": {
+            "file": "maple-1-full.glb",
+            "triangles": 2276,
+            "bytes": 28404
+          },
+          "mid": {
+            "file": "maple-1-mid.glb",
+            "triangles": 344,
+            "bytes": 7700
+          }
+        }
+      },
+      {
+        "seed": 195,
+        "height": 12.96,
+        "radius": 4.86,
+        "lods": {
+          "full": {
+            "file": "maple-2-full.glb",
+            "triangles": 2276,
+            "bytes": 28552
+          },
+          "mid": {
+            "file": "maple-2-mid.glb",
+            "triangles": 344,
+            "bytes": 7728
+          }
+        }
+      }
+    ]
+  }
+}

@@ -1,12 +1,13 @@
 import * as T from 'three'
 import { batch, box, cream, dark, group, pick, rod, sign, surface } from './art'
 import { angle, distance, land, map, obstruct, offset, type Point, type Building } from './geo'
-import { atmosphere, ground, woods, grain } from './environment'
+import { atmosphere, ground, grain } from './environment'
 import { waterfront, yacht } from './waterfront'
 import { food, isFoodBuilding } from './food'
 import { estateBuilding, streetFurniture } from './poludnie'
 import { parkCar } from './car'
 import { carKinds } from './traffic'
+import { plantVegetation, type VegetationAssets, type VegetationPreset } from './vegetation'
 
 // Subdivide long ways before draping them over the north bank.
 function roads(g: T.Group) {
@@ -169,7 +170,12 @@ function parkedCars() {
   }
 }
 
-export function world(scene: T.Scene, drawDistance: () => number) {
+export function world(
+  scene: T.Scene,
+  drawDistance: () => number,
+  vegetation: VegetationAssets,
+  vegetationSettings: () => VegetationPreset,
+) {
   const updateSky = atmosphere(scene)
   const staticWorld = group(scene)
   ground(staticWorld)
@@ -179,7 +185,10 @@ export function world(scene: T.Scene, drawDistance: () => number) {
   waterfront(staticWorld)
   food(staticWorld)
   streetFurniture(staticWorld)
-  woods(staticWorld)
+  // Vegetation is already instanced, so it's planted straight into the scene
+  // rather than staticWorld: batch() below is for merging raw meshes, not for
+  // InstancedMeshes that already draw in one call per species/LOD.
+  const updateVegetation = plantVegetation(scene, vegetation, vegetationSettings)
   batch(staticWorld)
   const boats = [
     yacht(scene, [-169, 16], 1.64, 0x263c5b),
@@ -191,6 +200,7 @@ export function world(scene: T.Scene, drawDistance: () => number) {
   return (t: number, camera: T.Camera) => {
     updateTown(camera)
     updateSky(t, camera)
+    updateVegetation.update(t, camera)
     boats.forEach((b, i) => {
       b.rotation.z = 0.032 * Math.cos(t + i)
       b.position.y = -0.27 + 0.055 * Math.sin(t * 1.34 + i)

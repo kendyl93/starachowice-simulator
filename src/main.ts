@@ -39,6 +39,7 @@ import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
 import { town } from './town'
 import { traffic, type Pose } from './traffic'
+import { loadVegetation, VEGETATION_PRESETS } from './vegetation'
 import { world } from './world'
 
 const el = (id: string) => document.getElementById(id)!
@@ -123,7 +124,17 @@ async function init() {
   const shots = import.meta.env.DEV ? createReferenceShots() : undefined
   const benchRun = import.meta.env.DEV ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
-  const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
+  // Trees are pre-baked geometry (scripts/bake-trees.mjs); loading them is a
+  // streamed-asset cost like any glTF model, not runtime generation, so this
+  // await is a normal part of startup rather than the "block the first
+  // frame" case the budget in docs/v2-spec.md is about.
+  const vegetation = await loadVegetation(renderer)
+  const updateWorld = world(
+    scene,
+    () => PRESETS[preset].cellDrawDistance,
+    vegetation,
+    () => VEGETATION_PRESETS[preset],
+  )
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio, input.rumble, input.assists)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
