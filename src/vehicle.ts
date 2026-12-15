@@ -1,88 +1,55 @@
-// Sim-lite planar vehicle physics: a rigid body on four tyres, front-wheel drive, with an engine,
-// an automatic gearbox, ABS/TC/stability assists and spring-damper suspension for pitch and roll.
-// No DOM, no scene access, no allocations per step, so it runs headless in tests and car.ts can
-// call it every frame. car.ts still owns world position, 2D grid collision and the visuals.
+// Arcade vehicle physics, ported from the v1 game's own `drive()` (src/car.ts on `main`): a
+// single-track bicycle model, not a 4-wheel tyre simulation. The front wheel steers at a lock that
+// narrows with speed; the car's direction of travel (its body-frame velocity) trails the nose by a
+// grip-limited amount, which is what lets it corner and handbrake-slide. No DOM, no scene access,
+// no allocations per step, so it runs headless in tests and car.ts can call it every frame. car.ts
+// still owns world position, 2D grid collision and the visuals.
+//
+// This replaced a from-scratch 4-wheel sim-lite model (mass, yaw inertia, per-wheel slip curves,
+// ABS/TC/stability assists) that, after several rounds of review and re-tuning, still didn't feel
+// right — the whole thing was reverted back to this simpler, previously-shipped model rather than
+// keep patching it.
 
-const G = 9.81
-const AIR_DENSITY = 1.2
 const FIXED_DT = 1 / 120
-// Per-wheel normal load, reused every substep so stepping allocates nothing.
-const loads = [0, 0, 0, 0]
-// A substep's denominator floor, so slip ratio/angle stay finite at a standstill instead of
-// blowing up; the tyre curve still saturates at the friction limit regardless.
-const V_FLOOR = 1
-// Rear slip ratio the handbrake targets: past any tyre's peak (so it slides) but short of a dead
-// lock (so some grip stays in reserve) — see substep()'s handbrake branch.
-const HANDBRAKE_SLIP_TARGET = 0.55
-// Body slip (rad) at which the front steering lock has widened all the way to full lock — see
-// substep()'s slideBoost.
-const SLIDE_FULL_LOCK_ANGLE = 0.6
-// How much of the rear's usual cornering force survives while the handbrake is held — the actual
-// slide-inducing cut; the slip-ratio targeting above only keeps the braking progressive.
-const HANDBRAKE_REAR_LATERAL_GRIP = 0.55
-// Extra yaw damping while the handbrake is held, on top of the tyres' own restoring moment, so a
-// slide settles at an angle instead of the yaw rate running away — see substep()'s tail.
-const HANDBRAKE_YAW_DAMPING = 1.6
-// Extra yaw damping the stability assist applies once body slip has grown past the small excess
-// it already tolerates (see substep()'s `slipExcess`) — ramped in by slip, not a step, so it
-// doesn't fight ordinary cornering, only an actual slide.
-const STABILITY_YAW_DAMPING = 4
-// How long after releasing the handbrake the stability assist stays suspended — a spacebar turn
-// is exactly the kind of slide a driver asks for on purpose, and ESC fighting it (outside-front
-// braking, throttle cut, yaw damping) made the handbrake all but inert with the assist on, the
-// default. The brief delay past release covers the moment the driver is still catching the slide
-// with countersteer, not yet back to ordinary grip driving.
-const HANDBRAKE_ESC_EASE = 0.5
-// How long the handbrake's own yaw damping lingers after release, fading out rather than cutting
-// off the instant the key is up — the rear tyres don't regain grip the moment the brake releases,
-// and without this taper nothing damps yaw during the brief coast before a driver reacts with
-// countersteer, even with the assist on (it's still within HANDBRAKE_ESC_EASE above), so the slide
-// kept building through exactly the window a real driver spends recovering it.
-const HANDBRAKE_YAW_DAMPING_DECAY = 0.8
+// Shared across every car, same as v1: wheelbase/track differ per type (below), but how hard the
+// pedals pull, how fast speed bleeds off, and how the gearbox counts are tuned once, for the whole
+// fleet, not per type.
+const REVERSE_TOP = 5.5 // m/s, reverse's own top speed
+const BACK_ACCEL = 3.2 // m/s², reverse accel
+const BRAKE_ACCEL = 10 // m/s², decel when the pedal opposes the current direction of travel
+const HANDBRAKE_DRAG = 7 // m/s², extra drag while the handbrake is held
+// Forward gear top speeds for the rev counter, as a fraction of the car's own top speed (matches
+// v1's 7.5/13.5/19/25 of a 25 m/s sedan).
+const GEAR_RATIOS = [0.3, 0.54, 0.76, 1]
 
-export type TorquePoint = readonly [rpm: number, newtonMetres: number]
+const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
+// Exponential approach toward `target` at rate `lambda` — same formula as three.js's own
+// MathUtils.damp, reimplemented here since this file deliberately has no three.js dependency.
+const damp = (value: number, target: number, lambda: number, dt: number) =>
+  value + (target - value) * (1 - Math.exp(-lambda * dt))
 
 export type VehicleParams = {
-  mass: number // kg
-  yawInertia: number // kg·m²
-  wheelInertia: number // kg·m², per wheel
   wheelbase: number // m
   track: number // m
-  cgHeight: number // m
-  cgToFront: number // m, CG to front axle (the rest of the wheelbase is CG to rear)
-  frontalArea: number // m²
-  dragCoeff: number
-  rollingResistance: number // coefficient; force = coefficient · mass · g
-  tyreGrip: number // peak friction coefficient
-  slipAnglePeak: number // rad, slip angle at peak lateral force
-  slipRatioPeak: number // slip ratio at peak longitudinal force
-  wheelRadius: number // m
-  steerLockMax: number // rad, front tyre angle at full lock, parking speed
-  brakeTorqueFront: number // N·m per wheel, max
-  brakeTorqueRear: number
-  handbrakeTorqueRear: number // N·m per rear wheel, overrides ABS
-  gearRatios: readonly number[] // forward gears, 1st to top
-  reverseRatio: number
-  finalDrive: number
-  drivelineEfficiency: number
+  wheelRadius: number // m, for the wheel-spin visuals only — this model has no per-wheel dynamics
+  topSpeed: number // m/s, forward
+  pull: number // m/s², forward accel at a standstill, tapering to 0 at topSpeed
+  steerLockMax: number // rad, front wheel angle at full lock, parking speed
+  grip: number // cornering-grip multiplier: how fast the car's direction of travel catches up to
+  // where its nose points — see substep()'s slip decay
   idleRpm: number
   maxRpm: number
-  shiftUpRpm: number
-  shiftDownRpm: number
-  engineBrakeTorque: number // N·m at the crank per rad/s above idle, off-throttle
-  torqueCurve: readonly TorquePoint[]
+  shiftUpRpm: number // tachometer redline marker only; gear changes below are speed-based
 }
 
 export type VehicleState = {
-  vx: number // body-frame forward speed, m/s
-  vy: number // body-frame rightward speed, m/s
+  vx: number // body-frame forward speed, m/s — signed, negative is reverse
+  vy: number // body-frame rightward speed, m/s — how far the car is actually sliding sideways
   yawRate: number // rad/s
   yaw: number // rad
-  steer: number // current front tyre angle, eased toward the target each substep
-  steerInput: number // -1..1, the digital steer key ramped and self-centred to feel analogue
-  handbrakeEase: number // seconds since the handbrake was last held; 0 while held
-  wheelSpin: [number, number, number, number] // FL, FR, RL, RR angular velocity, rad/s
-  gear: number // 0 = reverse, 1..gearRatios.length = forward
+  steer: number // current front wheel angle, eased toward the target each substep
+  wheelSpin: [number, number, number, number] // FL, FR, RL, RR angular velocity, rad/s — visual only
+  gear: number // 0 = reverse, 1..4 = forward
   rpm: number
   load: number // 0..1, how hard the engine is pulling right now — for engine sound
   brake: number // 0..1, how hard the brakes are biting right now — for brake lights
@@ -90,8 +57,8 @@ export type VehicleState = {
   pitchRate: number
   roll: number
   rollRate: number
-  prevAx: number // last substep's body accel, used to load-transfer this substep without iterating
-  prevAy: number
+  prevAx: number // last substep's forward accel, for the chase camera's g-force lean
+  prevAy: number // last substep's lateral (centripetal) accel
   acc: number // fixed-step accumulator, seconds
 }
 
@@ -101,6 +68,8 @@ export type VehicleInput = {
   gas: number
   steer: number // -1..1
   handbrake: boolean
+  // No assist exists in this model (v1 never had one) — accepted so main.ts's existing ESC
+  // toggle still compiles and nothing crashes, but it has no effect on the physics.
   stability: boolean
 }
 
@@ -111,8 +80,6 @@ export function createVehicleState(): VehicleState {
     yawRate: 0,
     yaw: 0,
     steer: 0,
-    steerInput: 0,
-    handbrakeEase: Infinity, // no handbrake held yet, so ESC starts active, not suspended
     wheelSpin: [0, 0, 0, 0],
     gear: 1,
     rpm: 0,
@@ -126,40 +93,6 @@ export function createVehicleState(): VehicleState {
     prevAy: 0,
     acc: 0,
   }
-}
-
-function torqueAt(curve: readonly TorquePoint[], rpm: number) {
-  if (rpm <= curve[0][0]) return curve[0][1]
-  for (let i = 1; i < curve.length; i++) {
-    const [r1, t1] = curve[i]
-    if (rpm <= r1) {
-      const [r0, t0] = curve[i - 1]
-      return t0 + ((t1 - t0) * (rpm - r0)) / (r1 - r0)
-    }
-  }
-  return 0 // past the last control point: off the end of the rev range
-}
-// A simplified Pacejka-like slip curve: rises to a peak of 1 at slip = peak, eases off past it
-// without ever collapsing back to zero, so a spinning or locked wheel still meets real friction.
-const slipCurve = (slip: number, peak: number) => {
-  const r = Math.abs(slip) / peak
-  const shape = r <= 1 ? (2 * r) / (1 + r * r) : 1 / (1 + 0.6 * (r - 1))
-  return Math.sign(slip) * shape
-}
-
-// Four wheels' forward/right offset from the CG; front first (FL, FR, RL, RR).
-// Wheel positions per parameter set, built once so substeps allocate nothing.
-const offsets = new WeakMap<VehicleParams, ReturnType<typeof wheelOffsets>>()
-function wheelOffsets(p: VehicleParams) {
-  const front = p.cgToFront,
-    rear = p.wheelbase - p.cgToFront,
-    half = p.track / 2
-  return [
-    { x: front, y: -half, front: true },
-    { x: front, y: half, front: true },
-    { x: -rear, y: -half, front: false },
-    { x: -rear, y: half, front: false },
-  ]
 }
 
 export function stepVehicle(s: VehicleState, p: VehicleParams, input: VehicleInput, dt: number) {
@@ -176,445 +109,149 @@ export function stepVehicle(s: VehicleState, p: VehicleParams, input: VehicleInp
 
 function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   const dt = FIXED_DT
-  let wheels = offsets.get(p)
-  if (!wheels) offsets.set(p, (wheels = wheelOffsets(p)))
+  // The true road speed, signed by direction of travel — NOT just vx. vx is only the forward
+  // component of that same speed (vx = v·cos(slip)), so using vx alone here would quietly throw
+  // away however much of the car's motion the slip angle currently carries sideways, bleeding
+  // speed every substep a slide is underway instead of only via the drag/grip terms meant to do
+  // that job.
+  const v = Math.sign(s.vx || 1) * Math.hypot(s.vx, s.vy)
 
   // Pedal interpretation: opposing the current direction of travel while rolling is the brake,
-  // not reverse throttle — same rule the old kinematic drive() used.
-  const opposing = input.gas !== 0 && Math.sign(input.gas) !== Math.sign(s.vx) && Math.abs(s.vx) > 0.3
-  const brakeFrac = opposing ? Math.abs(input.gas) : 0
-  const throttle = opposing ? 0 : input.gas
-  s.brake = brakeFrac
+  // not reverse throttle — same rule v1 used.
+  const opposing = input.gas !== 0 && Math.sign(input.gas) !== Math.sign(v) && Math.abs(v) > 0.3
+  let a = 0
+  if (opposing) a = BRAKE_ACCEL * input.gas
+  else if (input.gas > 0) a = p.pull * input.gas * Math.max(0, 1 - (v / p.topSpeed) ** 2)
+  else if (input.gas < 0) a = BACK_ACCEL * input.gas * Math.max(0, 1 - (v / REVERSE_TOP) ** 2)
+  let speed = v + a * dt
+  const drag = 0.45 + 0.0016 * v * v + (input.handbrake ? HANDBRAKE_DRAG : 0)
+  speed = Math.sign(speed) * Math.max(0, Math.abs(speed) - drag * dt)
 
-  // Steering: smooth the digital key itself first — wind up and self-centre at the same brisk
-  // rate, so a tap reads as a quick, direct input rather than a loose, floaty one (arcade handling,
-  // not a simulated steering wheel's inertia).
-  const speed = Math.abs(s.vx)
-  const bodySlip = Math.atan2(s.vy, Math.max(2, Math.abs(s.vx)))
-  const steerRampRate = 8
-  s.steerInput += Math.max(-steerRampRate * dt, Math.min(steerRampRate * dt, input.steer - s.steerInput))
+  // Steering: the digital key winds the front wheel up to a lock that narrows with speed, same
+  // shape v1 used — generous for parking and low-speed manoeuvring, narrow at speed so the car
+  // doesn't snap-spin under a full-lock tap at pace.
+  const lock = p.steerLockMax / (1 + (v * v) / 60)
+  s.steer += Math.max(-2.4 * dt, Math.min(2.4 * dt, -input.steer * lock - s.steer))
+  const turn = (speed * Math.tan(s.steer)) / p.wheelbase
+  s.yaw = wrap(s.yaw + turn * dt)
+  s.yawRate = turn
 
-  // Lock targets the angle that puts the front tyre right at its own peak slip angle for a
-  // sustained turn at this speed — turning the wheel past this doesn't add grip, it overshoots
-  // the tyre's peak and gives back lateral force instead. Once the car is already sliding, though,
-  // that grip-optimal angle is too narrow to catch it — so it widens smoothly toward full lock as
-  // body slip grows, not gated on steer direction (any sign of steer gets the same extra authority
-  // once a slide is actually happening, not just a countersteer reversal).
-  const vSq = Math.max(speed * speed, 4)
-  const gripLock = Math.min(p.steerLockMax, (p.wheelbase * p.tyreGrip * G) / vSq + p.slipAnglePeak)
-  const slideBoost = Math.min(1, Math.abs(bodySlip) / SLIDE_FULL_LOCK_ANGLE)
-  const lock = gripLock + slideBoost * (p.steerLockMax - gripLock)
-  const rate = 6 + 10 / (1 + (speed * speed) / 80)
-  const targetSteer = -s.steerInput * lock
-  s.steer += Math.max(-rate * dt, Math.min(rate * dt, targetSteer - s.steer))
+  // Bicycle model: the front wheel steers, yaw rate = v·tan(δ)/wheelbase. The car's actual
+  // direction of travel trails the nose by a grip-limited amount rather than snapping to match it
+  // instantly — that lag is what makes a fast corner carry some drift and the handbrake produce a
+  // real slide, and what a slide recovers from as grip pulls the two back in line. `bodySlip`
+  // (atan2(vy, vx), this file's own body-frame slip angle) is relative to last substep's nose
+  // direction; the nose just turned by `turn * dt` this substep without the world-frame velocity
+  // following yet, so that same turn widens the gap by exactly that much before grip starts
+  // pulling it back — same as v1's own `yaw - course` after advancing yaw but before advancing
+  // course.
+  const bodySlip = Math.atan2(s.vy, Math.max(0.1, Math.abs(v)))
+  const freshSlip = bodySlip - turn * dt
+  const grip = (input.handbrake ? 1.6 : 11 - 6 * Math.min(1, Math.abs(v) / p.topSpeed)) * p.grip
+  const newSlip = freshSlip * Math.max(0, 1 - dt * grip)
+  speed *= 1 - Math.min(1, Math.abs(freshSlip) * dt * 0.8)
+  s.vx = speed * Math.cos(newSlip)
+  s.vy = speed * Math.sin(newSlip)
 
-  // Gear selection: reverse only once nearly stopped, else a plain automatic on engine rpm.
-  if (throttle < 0) s.gear = 0
-  else if (s.gear === 0) {
-    if (throttle > 0 && Math.abs(s.vx) < 0.3) s.gear = 1
-  } else {
+  // Wheel visuals only: uniform rolling, no per-wheel slip (this model has none) — same as v1,
+  // which spun every wheel at the same rate regardless of drive or steer.
+  const spin = s.vx / p.wheelRadius
+  s.wheelSpin[0] = s.wheelSpin[1] = s.wheelSpin[2] = s.wheelSpin[3] = spin
+
+  // Four-speed automatic for the rev counter, same speed-threshold hysteresis as v1: up at 95% of
+  // the next gear's own top speed, down at 60% of the current one's.
+  const gears = [REVERSE_TOP, ...GEAR_RATIOS.map((r) => r * p.topSpeed)]
+  const sp = Math.abs(s.vx)
+  if (s.vx < -0.3) s.gear = 0
+  else {
     s.gear = Math.max(1, s.gear)
-    const frontSpin = (Math.abs(s.wheelSpin[0]) + Math.abs(s.wheelSpin[1])) / 2
-    const rpmAt = (gear: number) =>
-      (frontSpin * Math.abs(p.gearRatios[gear - 1]) * p.finalDrive * 30) / Math.PI
-    while (s.gear < p.gearRatios.length && rpmAt(s.gear) > p.shiftUpRpm) s.gear++
-    while (s.gear > 1 && rpmAt(s.gear) < p.shiftDownRpm) s.gear--
+    while (s.gear < 4 && sp > gears[s.gear] * 0.95) s.gear++
+    while (s.gear > 1 && sp < gears[s.gear - 1] * 0.6) s.gear--
   }
-  const ratio = s.gear === 0 ? p.reverseRatio : p.gearRatios[s.gear - 1]
-  const gearDir = s.gear === 0 ? -1 : 1
-  const frontSpinNow = (Math.abs(s.wheelSpin[0]) + Math.abs(s.wheelSpin[1])) / 2
-  const engineRpm = Math.min(
-    p.maxRpm,
-    Math.max(p.idleRpm, (frontSpinNow * ratio * p.finalDrive * 30) / Math.PI),
-  )
-  s.rpm = engineRpm
+  const rev =
+    p.idleRpm +
+    (p.maxRpm - p.idleRpm) * Math.min(1.05, sp / gears[s.gear]) +
+    (sp < 1 ? 900 * Math.abs(input.gas) : 0)
+  s.rpm = damp(s.rpm, rev, 7, dt)
+  // Load: full when pulling hard, easing off as the car nears its pace; none when coasting.
+  const pulling = a * Math.sign(speed || input.gas) > 0
+  s.load = pulling ? Math.abs(input.gas) * (0.35 + 0.65 * Math.min(1, Math.abs(a) / p.pull)) : 0
+  s.brake = opposing ? Math.abs(input.gas) : 0
 
-  // Stability: once the body slides more sideways than its forward speed accounts for, brake
-  // the front wheel on the slide's outside and trim drive torque, rather than comparing yaw
-  // rate to a bicycle-model estimate that collapses once the car is already sliding.
-  if (input.handbrake) s.handbrakeEase = 0
-  else s.handbrakeEase += dt
-  // A spacebar turn is a deliberate slide, not a loss of control — ESC fighting it (below) made
-  // the handbrake nearly inert with the assist on, the default. Suspend it while the handbrake is
-  // held and briefly after release, while the driver is still catching the slide themselves.
-  const escSuspended = input.handbrake || s.handbrakeEase < HANDBRAKE_ESC_EASE
-  const slipExcess = input.stability && !escSuspended ? Math.max(0, Math.abs(bodySlip) - 0.1) : 0
-  const stabilityThrottleCut = slipExcess > 0 ? Math.max(0.25, 1 - slipExcess * 4) : 1
-
-  const effectiveThrottle = Math.abs(throttle)
-  s.load = effectiveThrottle
-  const driveTorqueAtWheel =
-    effectiveThrottle > 0.01
-      ? (torqueAt(p.torqueCurve, engineRpm) *
-          ratio *
-          p.finalDrive *
-          p.drivelineEfficiency *
-          effectiveThrottle *
-          gearDir *
-          stabilityThrottleCut) /
-        2
-      : 0
-  const engineBrakeAtWheel =
-    effectiveThrottle <= 0.01 && s.gear !== 0
-      ? (p.engineBrakeTorque * Math.max(0, engineRpm - p.idleRpm) * Math.abs(ratio) * p.finalDrive) / 2000
-      : 0
-
-  // Static load split by CG position, plus longitudinal and lateral weight transfer from the
-  // previous substep's accelerations (one step of lag keeps this explicit, not iterative).
-  const frontStatic = (p.mass * G * (p.wheelbase - p.cgToFront)) / p.wheelbase / 2
-  const rearStatic = (p.mass * G * p.cgToFront) / p.wheelbase / 2
-  const longTransfer = (p.mass * s.prevAx * p.cgHeight) / p.wheelbase / 2
-  const latTransfer = (p.mass * s.prevAy * p.cgHeight) / p.track / 2
-  for (let i = 0; i < 4; i++) {
-    const w = wheels[i]
-    const axleStatic = w.front ? frontStatic : rearStatic
-    const axleLong = w.front ? -longTransfer : longTransfer
-    const axleLat = w.y < 0 ? -latTransfer : latTransfer
-    loads[i] = Math.max(0, axleStatic + axleLong + axleLat)
-  }
-
-  let fx = 0,
-    fy = 0,
-    mz = 0
-  for (let i = 0; i < 4; i++) {
-    const w = wheels[i]
-    const vxi = s.vx - s.yawRate * w.y,
-      vyi = s.vy + s.yawRate * w.x
-    const delta = w.front ? s.steer : 0
-    const vLong = vxi * Math.cos(delta) + vyi * Math.sin(delta)
-    const vLat = -vxi * Math.sin(delta) + vyi * Math.cos(delta)
-    const vDen = Math.max(Math.abs(vLong), V_FLOOR)
-    const slipRatio = (s.wheelSpin[i] * p.wheelRadius - vLong) / vDen
-    const slipAngle = Math.atan2(vLat, vDen)
-
-    const load = loads[i]
-    const avail = p.tyreGrip * load
-    let fxTyre = slipCurve(slipRatio, p.slipRatioPeak) * avail
-    let fyTyre = -slipCurve(slipAngle, p.slipAnglePeak) * avail
-    const mag = Math.hypot(fxTyre, fyTyre)
-    if (mag > avail && mag > 0) {
-      fxTyre *= avail / mag
-      fyTyre *= avail / mag
-    }
-    // A locked-ish rear tyre bites noticeably less sideways than a free-rolling one even short of
-    // full lock (its slip ratio has already eaten part of the contact patch), which the combined-
-    // slip clip above barely reflects at a moderate slip ratio — so the rear would otherwise just
-    // corner harder under the handbrake instead of sliding. This direct cut is what actually lets
-    // the back end step out.
-    if (input.handbrake && !w.front) fyTyre *= HANDBRAKE_REAR_LATERAL_GRIP
-
-    // ABS and traction control each solve for the torque that would land the wheel exactly on
-    // the peak-slip boundary by the end of this substep (given this substep's own tyre force),
-    // then cap the pedal's request to that — so neither one overshoots into a deep lock or an
-    // open-ended spin the way checking only the start-of-substep slip against a threshold would.
-    const spinForPeakUp = (vLong + p.slipRatioPeak * vDen) / p.wheelRadius
-    const spinForPeakDown = (vLong - p.slipRatioPeak * vDen) / p.wheelRadius
-    const spinSign = Math.sign(s.wheelSpin[i]) || Math.sign(vLong) || 1
-    // Below walking pace, vDen is pinned at V_FLOOR (the slip-ratio denominator can't shrink any
-    // further), so a target slip ratio barely moves even as wheelSpin swings — placing wheelSpin
-    // there in exactly one substep then overshoots, and the tyre's own reaction force (fxTyre,
-    // itself a function of the very slip being solved for) swings right back, flipping torque
-    // between 0 and full every substep instead of converging. Softening the approach to several
-    // substeps there (both here and in the handbrake's own slide targeting below) removes that
-    // chatter — and with it, the brake pedal and handbrake actually working at exactly the speeds
-    // where parking, reversing out of a spot and three-point turns live — without changing
-    // anything about how ABS/the slide target behaves at real speed.
-    const tau = speed > 2 ? dt : dt * 8
-    const budget = (target: number) => ((target - s.wheelSpin[i]) * p.wheelInertia) / tau
-
-    let brakeTorque = w.front ? brakeFrac * p.brakeTorqueFront : brakeFrac * p.brakeTorqueRear
-    if (input.handbrake && !w.front) {
-      // Progressive rear slide: aim for a slip ratio well past the tyre's peak — deep into the
-      // slide, but short of a dead lock — using the same torque-budget trick as ABS below, just
-      // aimed at a deeper target. A flat full-lock torque (the old behaviour) saturates the tyre's
-      // friction circle on longitudinal slip alone, so the rear's lateral grip collapses the
-      // instant the key is pressed; targeting a slip short of full lock keeps a little grip in
-      // reserve so the slide steps out instead of snapping sideways.
-      const spinForSlide = (vLong - HANDBRAKE_SLIP_TARGET * vDen) / p.wheelRadius
-      const needed = (-fxTyre * p.wheelRadius - budget(spinForSlide)) * spinSign
-      brakeTorque = Math.max(brakeTorque, Math.min(p.handbrakeTorqueRear, Math.max(0, needed)))
-    }
-    // Stability: brake the front wheel on the slide's outside, same as the pedal's own brake,
-    // so it's governed by ABS too and never locks that wheel outright.
-    if (w.front && slipExcess > 0 && speed > 3) {
-      const outside = bodySlip > 0 ? w.y > 0 : w.y < 0
-      if (outside)
-        brakeTorque = Math.max(brakeTorque, Math.min(p.brakeTorqueFront, slipExcess * p.mass * 1.5))
-    }
-    const absGoverned = brakeTorque > 0 && !(input.handbrake && !w.front)
-    if (absGoverned) {
-      const needed = (-fxTyre * p.wheelRadius - budget(spinForPeakDown)) * spinSign
-      brakeTorque = Math.min(brakeTorque, Math.max(0, needed))
-    }
-
-    let drive = w.front ? driveTorqueAtWheel : 0
-    if (w.front && effectiveThrottle > 0.01) {
-      // Same torque-budget cap as the forward case, mirrored: reverse drive is negative, so the
-      // boundary is the spin that puts slip at -peak, and the clamp keeps drive no more negative
-      // than what reaches it. Without this, reverse had no traction control at all and just spun
-      // the wheel up without moving the car.
-      if (gearDir > 0) {
-        const needed = budget(spinForPeakUp) + fxTyre * p.wheelRadius
-        drive = Math.min(drive, Math.max(0, needed))
-      } else {
-        const needed = budget(spinForPeakDown) + fxTyre * p.wheelRadius
-        drive = Math.max(drive, Math.min(0, needed))
-      }
-    }
-    const engineBrake = w.front ? engineBrakeAtWheel : 0
-    const netTorque = drive - brakeTorque * spinSign - engineBrake * spinSign - fxTyre * p.wheelRadius
-    s.wheelSpin[i] += (netTorque / p.wheelInertia) * dt
-
-    const fxBody = fxTyre * Math.cos(delta) - fyTyre * Math.sin(delta)
-    const fyBody = fxTyre * Math.sin(delta) + fyTyre * Math.cos(delta)
-    fx += fxBody
-    fy += fyBody
-    mz += w.x * fyBody - w.y * fxBody
-  }
-  // A handbrake slide's rear tyres are already past peak slip, so they give the chassis little of
-  // the restoring moment a gripped tyre normally provides; without make-up damping here, the yaw
-  // rate runs away into an uncatchable spin instead of settling at a holdable slide angle. Tapers
-  // out over HANDBRAKE_YAW_DAMPING_DECAY after release rather than cutting off at the key-up, and
-  // applies regardless of the stability assist — a handbrake turn needs to be controllable on its
-  // own, not only with ESC on.
-  const handbrakeDamping = Math.max(0, 1 - s.handbrakeEase / HANDBRAKE_YAW_DAMPING_DECAY)
-  if (handbrakeDamping > 0) mz -= HANDBRAKE_YAW_DAMPING * handbrakeDamping * p.yawInertia * s.yawRate
-  // Stability assist: once a slide is big enough to be past the tyres' own peak slip angle, a
-  // gripped tyre's own restoring moment falls off too (same slipCurve, same shape, every wheel),
-  // which is realistic but leaves counter-steering alone too slow to catch anything but a small
-  // slide — stability assist is the one place this game lets a driver recover a bigger one, by
-  // standing in for the rest of what a real stability-control system (and a skilled countersteer)
-  // would do beyond single-wheel braking.
-  if (input.stability && slipExcess > 0)
-    mz -= STABILITY_YAW_DAMPING * p.yawInertia * s.yawRate * Math.min(1, slipExcess * 3)
-
-  // Aero drag and rolling resistance, straight-line forces only.
-  const drag = 0.5 * AIR_DENSITY * p.dragCoeff * p.frontalArea * s.vx * Math.abs(s.vx)
-  const rolling = Math.abs(s.vx) > 0.05 ? p.rollingResistance * p.mass * G * Math.sign(s.vx) : 0
-  fx -= drag + rolling
-
-  // vx/vy integrate in the rotating body frame, so their own derivatives need the Coriolis/
-  // centripetal coupling terms (vy·yawRate, vx·yawRate) alongside the force — that's correct for
-  // the equations of motion, but it means these two are NOT the acceleration the chassis actually
-  // feels: in a steady turn vy is ~constant, so dvy/dt is ~0 even though the car is pulling real
-  // lateral g. Weight transfer and suspension need the true specific force, fx/m and fy/m, kept
-  // separately below — using dvy/dt there (the old bug) made load transfer and body roll collapse
-  // to ~0 mid-corner and only spike on transients.
-  const ax = fx / p.mass + s.vy * s.yawRate
-  const ay = fy / p.mass - s.vx * s.yawRate
-  const yawAccel = mz / p.yawInertia
-  s.vx += ax * dt
-  s.vy += ay * dt
-  s.yawRate += yawAccel * dt
-  s.yaw = Math.atan2(Math.sin(s.yaw + s.yawRate * dt), Math.cos(s.yaw + s.yawRate * dt))
-  s.prevAx = fx / p.mass
-  s.prevAy = fy / p.mass
-
-  // Suspension: a critically damped spring pulls pitch/roll toward what the weight transfer
-  // calls for, so dive, squat and lean lag the acceleration instead of tracking it instantly.
-  const spring = (value: number, rate: number, target: number, k: number) => {
-    const accel = (target - value) * k - rate * 2 * Math.sqrt(k)
-    return [value + rate * dt, rate + accel * dt] as const
-  }
-  // Same true-specific-force fix as prevAx/prevAy above: pitch/roll must lean on what the chassis
-  // actually feels, not the rotating-frame dvx/dt, dvy/dt — the car should lean outward through a
-  // steady corner, not just on the way in and out of one.
-  const targetPitch = -s.prevAx * 0.02,
-    targetRoll = s.prevAy * 0.028
-  ;[s.pitch, s.pitchRate] = spring(s.pitch, s.pitchRate, targetPitch, 55)
-  ;[s.roll, s.rollRate] = spring(s.roll, s.rollRate, targetRoll, 55)
+  // Squat under throttle, dive under braking, lean out of corners — same shape v1 used.
+  const surge = (speed - v) / dt
+  s.pitch = damp(s.pitch, Math.max(-10, Math.min(7, surge)) * 0.0045, 6, dt)
+  s.roll = damp(s.roll, Math.max(-0.07, Math.min(0.07, -speed * turn * 0.011)), 5, dt)
+  s.prevAx = surge
+  s.prevAy = speed * turn
 }
 
 export type VehicleType = 'cityCar' | 'hatchback' | 'estate' | 'suv' | 'van'
 
-// Parameter sets for the five v2 car types (spec Q3). wheelbase/track are measured from each
-// type's glTF model (scripts/cars/build.mjs); cgToFront keeps each type's original front/rear
-// weight-distribution ratio scaled onto the real wheelbase.
+// Parameter sets for the five v2 car types (spec Q3). wheelbase/track/wheelRadius are measured
+// from each type's glTF model (scripts/cars/build.mjs); topSpeed/pull/steerLockMax/grip are tuned
+// by vehicle class the way v1's own carKinds (src/traffic.ts on `main`) tuned its four — nimbler
+// and grippier for the smaller cars, slower and looser for the heavier ones.
 export const VEHICLE_TYPES: Record<VehicleType, VehicleParams> = {
   cityCar: {
-    mass: 1050,
-    yawInertia: 1450,
-    wheelInertia: 1.0,
     wheelbase: 2.291,
     track: 1.511,
-    cgHeight: 0.52,
-    cgToFront: 0.982,
-    frontalArea: 2.1,
-    dragCoeff: 0.32,
-    rollingResistance: 0.012,
-    tyreGrip: 1.05,
-    slipAnglePeak: 0.13,
-    slipRatioPeak: 0.11,
     wheelRadius: 0.29,
-    steerLockMax: 0.62,
-    brakeTorqueFront: 1500,
-    brakeTorqueRear: 700,
-    handbrakeTorqueRear: 2200,
-    gearRatios: [3.9, 2.3, 1.5, 1.1, 0.86],
-    reverseRatio: 3.6,
-    finalDrive: 4.1,
-    drivelineEfficiency: 0.9,
+    topSpeed: 28,
+    pull: 6.2,
+    steerLockMax: 0.72,
+    grip: 1.0,
     idleRpm: 850,
     maxRpm: 6400,
     shiftUpRpm: 5800,
-    shiftDownRpm: 1700,
-    engineBrakeTorque: 55,
-    torqueCurve: [
-      [850, 110],
-      [2000, 158],
-      [3000, 162],
-      [4500, 145],
-      [5800, 110],
-      [6400, 60],
-    ],
   },
   hatchback: {
-    mass: 1250,
-    yawInertia: 1800,
-    wheelInertia: 1.15,
     wheelbase: 2.613,
     track: 1.834,
-    cgHeight: 0.53,
-    cgToFront: 1.113,
-    frontalArea: 2.2,
-    dragCoeff: 0.3,
-    rollingResistance: 0.012,
-    tyreGrip: 1.1,
-    slipAnglePeak: 0.13,
-    slipRatioPeak: 0.11,
     wheelRadius: 0.31,
-    steerLockMax: 0.58,
-    brakeTorqueFront: 1900,
-    brakeTorqueRear: 850,
-    handbrakeTorqueRear: 2600,
-    gearRatios: [3.7, 2.1, 1.4, 1.03, 0.82, 0.66],
-    reverseRatio: 3.4,
-    finalDrive: 3.9,
-    drivelineEfficiency: 0.9,
+    topSpeed: 32,
+    pull: 6.5,
+    steerLockMax: 0.62,
+    grip: 0.9,
     idleRpm: 800,
     maxRpm: 6600,
     shiftUpRpm: 6000,
-    shiftDownRpm: 1600,
-    engineBrakeTorque: 65,
-    torqueCurve: [
-      [800, 150],
-      [1900, 230],
-      [4000, 225],
-      [5000, 190],
-      [6000, 140],
-      [6600, 80],
-    ],
   },
   estate: {
-    mass: 1400,
-    yawInertia: 2200,
-    wheelInertia: 1.3,
     wheelbase: 2.406,
     track: 1.688,
-    cgHeight: 0.55,
-    cgToFront: 1.071,
-    frontalArea: 2.35,
-    dragCoeff: 0.29,
-    rollingResistance: 0.012,
-    tyreGrip: 1.1,
-    slipAnglePeak: 0.13,
-    slipRatioPeak: 0.11,
     wheelRadius: 0.32,
+    topSpeed: 30,
+    pull: 5.5,
     steerLockMax: 0.55,
-    brakeTorqueFront: 2200,
-    brakeTorqueRear: 1000,
-    handbrakeTorqueRear: 2900,
-    gearRatios: [3.6, 2.05, 1.37, 1.0, 0.8, 0.64],
-    reverseRatio: 3.3,
-    finalDrive: 3.7,
-    drivelineEfficiency: 0.9,
+    grip: 0.85,
     idleRpm: 800,
     maxRpm: 6400,
     shiftUpRpm: 5800,
-    shiftDownRpm: 1500,
-    engineBrakeTorque: 75,
-    torqueCurve: [
-      [800, 210],
-      [1750, 330],
-      [3800, 320],
-      [4800, 270],
-      [5800, 200],
-      [6400, 110],
-    ],
   },
   suv: {
-    mass: 1480,
-    yawInertia: 2500,
-    wheelInertia: 1.5,
     wheelbase: 2.685,
     track: 1.605,
-    cgHeight: 0.64,
-    cgToFront: 1.152,
-    frontalArea: 2.6,
-    dragCoeff: 0.36,
-    rollingResistance: 0.013,
-    tyreGrip: 0.98,
-    slipAnglePeak: 0.14,
-    slipRatioPeak: 0.12,
     wheelRadius: 0.35,
-    steerLockMax: 0.55,
-    brakeTorqueFront: 2100,
-    brakeTorqueRear: 950,
-    handbrakeTorqueRear: 2800,
-    gearRatios: [3.8, 2.15, 1.42, 1.04, 0.83, 0.67],
-    reverseRatio: 3.4,
-    finalDrive: 3.9,
-    drivelineEfficiency: 0.89,
+    topSpeed: 27,
+    pull: 5.0,
+    steerLockMax: 0.5,
+    grip: 0.78,
     idleRpm: 800,
     maxRpm: 6200,
     shiftUpRpm: 5600,
-    shiftDownRpm: 1600,
-    engineBrakeTorque: 70,
-    torqueCurve: [
-      [800, 175],
-      [1750, 255],
-      [3800, 250],
-      [4800, 215],
-      [5600, 165],
-      [6200, 95],
-    ],
   },
   van: {
-    mass: 2200,
-    yawInertia: 3600,
-    wheelInertia: 2.0,
     wheelbase: 3.122,
     track: 2.129,
-    cgHeight: 0.78,
-    cgToFront: 1.467,
-    frontalArea: 3.6,
-    dragCoeff: 0.36,
-    rollingResistance: 0.014,
-    tyreGrip: 0.85,
-    slipAnglePeak: 0.15,
-    slipRatioPeak: 0.13,
     wheelRadius: 0.36,
-    steerLockMax: 0.5,
-    brakeTorqueFront: 2800,
-    brakeTorqueRear: 1300,
-    handbrakeTorqueRear: 3400,
-    gearRatios: [4.0, 2.3, 1.6, 1.15, 0.9, 0.72],
-    reverseRatio: 3.6,
-    finalDrive: 4.3,
-    drivelineEfficiency: 0.87,
+    topSpeed: 24,
+    pull: 4.3,
+    steerLockMax: 0.42,
+    grip: 0.68,
     idleRpm: 800,
     maxRpm: 4400,
     shiftUpRpm: 3900,
-    shiftDownRpm: 1300,
-    engineBrakeTorque: 95,
-    torqueCurve: [
-      [800, 230],
-      [1600, 340],
-      [2600, 335],
-      [3200, 290],
-      [3900, 230],
-      [4400, 150],
-    ],
   },
 }
 
