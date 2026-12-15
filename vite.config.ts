@@ -1,5 +1,3 @@
-import { defineConfig } from "vite";
+import { defineConfig } from 'vite'
 
-export default defineConfig({
-  base: "/starachowice-simulator/",
-});
+export default defineConfig({ base: process.env.VITE_BASE || '/starachowice-simulator/' })
