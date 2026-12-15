@@ -169,9 +169,19 @@ h1,
   box-shadow: inset 0 0 0 2px #f4f0dc55;
   max-height: 1.86em;
 }
-#mode:not(.riding) #wheel,
-#mode.riding #shoe {
+#mode #wheel,
+#mode #car {
   display: none;
+}
+#mode.riding #shoe,
+#mode.driving #shoe {
+  display: none;
+}
+#mode.riding #wheel {
+  display: inline;
+}
+#mode.driving #car {
+  display: inline;
 }
 #stats time {
   font-size: 1.2em;
@@ -379,6 +389,15 @@ kbd {
 }
 #text {
   white-space: pre-line;
+}
+#assist-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font:
+    600 18px Barlow,
+    sans-serif;
 }
 #actions {
   margin-top: 26px;

@@ -7,6 +7,7 @@ import { gameAudio } from './audio'
 import { belfry } from './bells'
 import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
 import { sunlight } from './environment'
+import { createInput } from './input'
 import {
   angle,
   boundary,
@@ -43,7 +44,7 @@ const el = (id: string) => document.getElementById(id)!
 const canvas = el('game') as HTMLCanvasElement
 const overlay = el('overlay')
 const atlas = el('atlas')
-const keys = new Set<string>()
+const input = createInput()
 const audio = gameAudio(el('audio'))
 const chatter = speech(audio, el('markers'))
 
@@ -98,7 +99,7 @@ async function init() {
   const online = multiplayer(scene)
   const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)
-  const car = cars(scene, audio)
+  const car = cars(scene, audio, input.rumble)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
   const shared = town(online, life, updateTraffic, chatter)
@@ -189,7 +190,7 @@ async function init() {
     audio.stopSpeech()
     overlay.hidden = true
     canvas.focus()
-    keys.clear()
+    input.reset()
   }
   function dialog(
     tag: string,
@@ -203,7 +204,7 @@ async function init() {
     online.closeChat()
     audio.drive(0)
     audio.cars([])
-    keys.clear()
+    input.reset()
     dragging = false
     overlay.hidden = false
     el('tag').textContent = tag
@@ -217,6 +218,7 @@ async function init() {
     el('back').textContent = back
     el('back').hidden = !accept
     el('back').onclick = close
+    el('assist-toggle').hidden = true
     el('confirm').focus()
   }
   function reset(again = false) {
@@ -253,6 +255,11 @@ async function init() {
       reset()
       close()
     }
+    const toggle = el('assist-toggle')
+    toggle.hidden = false
+    const box = toggle.querySelector('input') as HTMLInputElement
+    box.checked = input.assists.stability
+    box.onchange = () => input.setStability(box.checked)
   }
   function help() {
     audio.silence()
@@ -267,7 +274,7 @@ async function init() {
   function toggleMap() {
     if (!overlay.hidden) return
     atlas.hidden = !atlas.hidden
-    keys.clear()
+    input.reset()
     dragging = false
     if (!atlas.hidden) {
       online.closeChat()
@@ -425,56 +432,48 @@ async function init() {
     el('shift').textContent = riding ? 'Turbo' : 'Sprint'
     audio.ping(riding ? 640 : 410)
   }
-  window.addEventListener('keydown', (e) => {
-    if (e.code === 'KeyM' || (!atlas.hidden && e.code === 'Escape')) {
-      if (!e.repeat) toggleMap()
-      return
-    }
-    if (!atlas.hidden) return
-    if (e.code === 'Escape') {
-      // The start panel has to be answered; a list or the dialog closes before the pause does.
-      if (!e.repeat && !starting) {
-        if (!overlay.hidden) close()
-        else if (!online.closePlayers()) pause()
-      }
-      return
-    }
-    if (!overlay.hidden || e.metaKey || e.ctrlKey || e.altKey) return
-    if (e.code === 'Tab') {
-      // Hold to peek at the list, tap to keep it open, tap again to close it.
-      e.preventDefault()
-      if (e.repeat) return
-      if (online.playersOpen()) online.closePlayers()
-      else if (online.togglePlayers()) peeking = performance.now()
-      return
-    }
-    if (e.code === 'KeyT' && online.active()) {
-      e.preventDefault()
-      if (!e.repeat) {
-        keys.clear()
-        online.openChat()
-      }
-      return
-    }
-    if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
-    keys.add(e.code)
-    if (e.repeat) return
-    if (e.code === 'KeyH') help()
-    if (e.code === 'KeyF') talk()
-    if (e.code === 'KeyE') use()
-    if (e.code === 'KeyR') tune()
-    if (e.code === 'Space' && height === 0 && !car.driving()) {
+  function jump() {
+    if (height === 0 && !car.driving()) {
       vY = 5.6
       audio.ping(350)
     }
-  })
-  window.addEventListener('keyup', (e) => {
-    keys.delete(e.code)
-    if (e.code === 'Tab' && peeking && performance.now() - peeking > 350) online.closePlayers()
-    if (e.code === 'Tab') peeking = 0
-  })
+  }
+  // Map and pause/escape work even behind a dialog or the atlas, exactly as before; everything
+  // else is gated below, once the atlas and any dialog are out of the way.
+  let wasPeekHeld = false
+  function globalActions() {
+    const heldNow = input.state.playerListHeld
+    if (wasPeekHeld && !heldNow) {
+      if (peeking && performance.now() - peeking > 350) online.closePlayers()
+      peeking = 0
+    }
+    wasPeekHeld = heldNow
+    const a = input.state.actions
+    if (a.map || (!atlas.hidden && a.pause)) return toggleMap()
+    if (!atlas.hidden) return
+    if (a.pause && !starting) {
+      if (!overlay.hidden) close()
+      else if (!online.closePlayers()) pause()
+    }
+  }
+  function gameplayActions() {
+    const a = input.state.actions
+    // Hold to peek at the list, tap to keep it open, tap again to close it.
+    if (a.playerList) {
+      if (online.playersOpen()) online.closePlayers()
+      else if (online.togglePlayers()) peeking = performance.now()
+    }
+    if (a.chat && online.active()) {
+      input.reset()
+      online.openChat()
+    }
+    if (a.help) help()
+    if (a.interact) talk()
+    if (a.enterExit) use()
+    if (a.tune) tune()
+    if (a.jump) jump()
+  }
   window.addEventListener('blur', () => {
-    keys.clear()
     dragging = false
   })
   document.addEventListener('visibilitychange', () => {
@@ -498,67 +497,13 @@ async function init() {
     yaw -= dx * 0.0046
     pitch = T.MathUtils.clamp(pitch + dy * 0.003, -0.06, 1.04)
   }
-  const stick = el('stick'),
-    knob = stick.querySelector('i')!
-  let stickPointer = -1,
-    stickX = 0,
-    stickY = 0,
-    analog: Point = [0, 0]
-  function setStick(dx: number, dy: number) {
-    const max = 40,
-      len = Math.hypot(dx, dy),
-      clamped = Math.min(len, max)
-    // At the wheel the stick is analog: across steers, up and down are gas and brake.
-    // Steering eases in, so a small nudge holds a gentle curve and full lock needs the rim.
-    const across = (dx / len) * (clamped / max),
-      steer = Math.sign(across) * Math.max(0, (Math.abs(across) - 0.12) / 0.88) ** 2
-    analog = len < 10 ? [0, 0] : [steer, (-dy / len) * (clamped / max)]
-    knob.setAttribute(
-      'style',
-      len ? `transform:translate(${(dx / len) * clamped}px,${(dy / len) * clamped}px)` : '',
-    )
-    keys.delete('KeyW')
-    keys.delete('KeyA')
-    keys.delete('KeyS')
-    keys.delete('KeyD')
-    keys.delete('ShiftLeft')
-    const dead = 10
-    if (dy < -dead) keys.add('KeyW')
-    if (dy > dead) keys.add('KeyS')
-    if (dx < -dead) keys.add('KeyA')
-    if (dx > dead) keys.add('KeyD')
-    if (len > max * 0.72) keys.add('ShiftLeft')
-  }
-  stick.addEventListener('pointerdown', (e) => {
-    stickPointer = e.pointerId
-    stick.setPointerCapture(e.pointerId)
-    const r = stick.getBoundingClientRect()
-    stickX = r.left + r.width / 2
-    stickY = r.top + r.height / 2
-    setStick(e.clientX - stickX, e.clientY - stickY)
-  })
-  stick.addEventListener('pointermove', (e) => {
-    if (e.pointerId === stickPointer) setStick(e.clientX - stickX, e.clientY - stickY)
-  })
-  const releaseStick = (e: PointerEvent) => {
-    if (e.pointerId === stickPointer) {
-      stickPointer = -1
-      setStick(0, 0)
-    }
-  }
-  stick.addEventListener('pointerup', releaseStick)
-  stick.addEventListener('pointercancel', releaseStick)
-  stick.addEventListener('lostpointercapture', releaseStick)
   // In the car the jump button is the handbrake while held.
   for (const end of ['pointerup', 'pointercancel', 'pointerleave'])
-    el('jumpBtn').addEventListener(end, () => keys.delete('Space'))
+    el('jumpBtn').addEventListener(end, () => input.setTouchHandbrake(false))
   el('jumpBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
-    if (car.driving()) keys.add('Space')
-    else if (height === 0) {
-      vY = 5.6
-      audio.ping(350)
-    }
+    if (car.driving()) input.setTouchHandbrake(true)
+    else jump()
   })
   el('rideBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
@@ -572,14 +517,12 @@ async function init() {
     if (!overlay.hidden || !atlas.hidden) return
     talk()
   })
-  const axis = (a: string, b: string) => Number(keys.has(a)) - Number(keys.has(b))
   function move(dt: number) {
     elapsed += dt
-    const x = axis('KeyD', 'KeyA'),
-      z = axis('KeyW', 'KeyS')
-    const boost = !exhausted && (keys.has('ShiftLeft') || keys.has('ShiftRight'))
-    yaw -= (axis('ArrowRight', 'ArrowLeft') * 2.4 + (riding ? x * 1.97 : 0)) * dt
-    pitch = T.MathUtils.clamp(pitch + axis('ArrowDown', 'ArrowUp') * dt, -0.06, 1.04)
+    const { x, y: z } = input.state.move
+    const boost = !exhausted && input.state.sprint
+    yaw -= (input.state.look.x * 2.4 + (riding ? x * 1.97 : 0)) * dt
+    pitch = T.MathUtils.clamp(pitch + input.state.look.y * dt, -0.06, 1.04)
     // A knocked scooter tumbles, slides and stays where it settles.
     if (thrown) {
       const p = fly(thrown, [ride.position.x, ride.position.z], dt),
@@ -590,8 +533,8 @@ async function init() {
       if (thrown.rest && Math.abs(ride.rotation.z) < 0.01) thrown = undefined
     }
     if (car.driving()) {
-      const [steer, gas] = stickPointer >= 0 ? analog : [x, z]
-      const travelled = car.drive(dt, gas, steer, keys.has('Space'), kick)
+      const gas = input.state.throttle - input.state.brake
+      const travelled = car.drive(dt, gas, input.state.steer, input.state.handbrake, kick)
       position = car.at()
       floor = car.floor()
       speed = car.speed()
@@ -617,7 +560,7 @@ async function init() {
       if (speed) facing += Math.atan2(Math.sin(dir - facing), Math.cos(dir - facing)) * Math.min(1, dt * 16)
       // Walking on the touch stick, the camera drifts in behind the walker, so one thumb can steer.
       // The sine leaves a walk straight back at the camera alone instead of spinning it round.
-      if (speed && stickPointer >= 0 && !dragging) yaw += Math.sin(facing - yaw) * 1.4 * dt
+      if (speed && input.touchActive && !dragging) yaw += Math.sin(facing - yaw) * 1.4 * dt
     }
     const before = position
     // Small steps prevent turbo from crossing the narrowest fence or wall.
@@ -771,7 +714,8 @@ async function init() {
       lastQuarter = quarter
       el('metres').textContent = `${Math.floor(metres).toString().padStart(5, '0')} m`
       el('energy').firstElementChild!.setAttribute('style', `transform:scaleX(${energy})`)
-      el('mode').classList.toggle('riding', riding || car.driving())
+      el('mode').classList.toggle('riding', riding && !car.driving())
+      el('mode').classList.toggle('driving', car.driving())
       el('mode').setAttribute('aria-label', car.driving() ? 'Samochód' : riding ? 'Hulajnoga' : 'Pieszo')
       document.querySelector('time')!.textContent =
         `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
@@ -798,10 +742,13 @@ async function init() {
   function frame(now: number) {
     const dt = T.MathUtils.clamp((now - last) / 1000, 0, 0.075)
     last = now
+    input.poll(dt)
+    globalActions()
     if (!overlay.hidden || !atlas.hidden) {
       if (online.active() && !starting) moveTown(dt)
       return
     }
+    gameplayActions()
     frameDt = dt
     move(dt)
     benchRun?.step(dt, (p, f, y) => {

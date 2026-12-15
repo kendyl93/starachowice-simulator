@@ -42,7 +42,15 @@ function roads(g: T.Group) {
           colors.push(color.r, color.g, color.b)
         }
       }
-      if (name && !named.has(name) && d > 4 && kind !== 'service' && a[0] < 1510 && a[1] > -1400) {
+      if (
+        name &&
+        name !== 'Miodowa' &&
+        !named.has(name) &&
+        d > 4 &&
+        kind !== 'service' &&
+        a[0] < 1510 &&
+        a[1] > -1400
+      ) {
         const p = offset(a, yaw, width / 2 + 0.62, 0)
         const post = group(g, p, yaw, land(p))
         rod(post, dark, 0, 1.34, 0, 0.052, 2.68)
