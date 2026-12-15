@@ -261,9 +261,18 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
     }
 
     let drive = w.front ? driveTorqueAtWheel : 0
-    if (w.front && gearDir > 0 && effectiveThrottle > 0.01) {
-      const needed = budget(spinForPeakUp) + fxTyre * p.wheelRadius
-      drive = Math.min(drive, Math.max(0, needed))
+    if (w.front && effectiveThrottle > 0.01) {
+      // Same torque-budget cap as the forward case, mirrored: reverse drive is negative, so the
+      // boundary is the spin that puts slip at -peak, and the clamp keeps drive no more negative
+      // than what reaches it. Without this, reverse had no traction control at all and just spun
+      // the wheel up without moving the car.
+      if (gearDir > 0) {
+        const needed = budget(spinForPeakUp) + fxTyre * p.wheelRadius
+        drive = Math.min(drive, Math.max(0, needed))
+      } else {
+        const needed = budget(spinForPeakDown) + fxTyre * p.wheelRadius
+        drive = Math.max(drive, Math.min(0, needed))
+      }
     }
     const engineBrake = w.front ? engineBrakeAtWheel : 0
     const netTorque = drive - brakeTorque * spinSign - engineBrake * spinSign - fxTyre * p.wheelRadius
