@@ -7,15 +7,66 @@ export type PresetConfig = {
   shadowMapSize: number
   cellDrawDistance: number
   targetFrameMs: number
+  // Half-extent and far plane of the single orthographic shadow box (R1's
+  // mechanism; see main.ts's configureShadows for why it isn't cascaded).
+  shadowRadius: number
+  shadowFar: number
+  gtao: boolean
+  gtaoSamples: number
+  bloom: boolean
 }
 
 // Medium matches v1's old hardcoded numbers (1.6 cap, 2048 shadows, 690 draw
 // distance), so it is a performance no-op until a later PR raises the bar.
 export const PRESETS: Record<Preset, PresetConfig> = {
-  low: { pixelRatioCap: 1, shadowMapSize: 1024, cellDrawDistance: 450, targetFrameMs: 33 },
-  medium: { pixelRatioCap: 1.6, shadowMapSize: 2048, cellDrawDistance: 690, targetFrameMs: 16.6 },
-  high: { pixelRatioCap: 2, shadowMapSize: 3072, cellDrawDistance: 950, targetFrameMs: 16.6 },
-  ultra: { pixelRatioCap: 3, shadowMapSize: 4096, cellDrawDistance: 1300, targetFrameMs: 16.6 },
+  low: {
+    pixelRatioCap: 1,
+    shadowMapSize: 1024,
+    cellDrawDistance: 450,
+    targetFrameMs: 33,
+    shadowRadius: 29,
+    shadowFar: 130,
+    gtao: false,
+    gtaoSamples: 8,
+    bloom: false,
+  },
+  medium: {
+    pixelRatioCap: 1.6,
+    shadowMapSize: 2048,
+    cellDrawDistance: 690,
+    targetFrameMs: 16.6,
+    shadowRadius: 70,
+    shadowFar: 280,
+    // GTAO was the dominant cost in the review-round-3 benchrun regression (a
+    // full-screen depth/normal AO pass every frame); bloom added a smaller but
+    // still real amount. Both are High/Ultra-only now — Medium keeps the free,
+    // load-time vertex-AO bake from ao.ts/art.ts as its only AO.
+    gtao: false,
+    gtaoSamples: 8,
+    bloom: false,
+  },
+  high: {
+    pixelRatioCap: 2,
+    shadowMapSize: 4096,
+    cellDrawDistance: 950,
+    targetFrameMs: 16.6,
+    shadowRadius: 100,
+    shadowFar: 350,
+    gtao: true,
+    gtaoSamples: 16,
+    bloom: true,
+  },
+  ultra: {
+    pixelRatioCap: 3,
+    shadowMapSize: 4096,
+    cellDrawDistance: 1300,
+    targetFrameMs: 16.6,
+    shadowRadius: 130,
+    shadowFar: 420,
+    gtao: true,
+    gtaoSamples: 24,
+    bloom: true,
+  },
 }
 const ORDER: Preset[] = ['low', 'medium', 'high', 'ultra']
 const STORAGE_KEY = 'lubianka-preset'
