@@ -177,7 +177,7 @@ export async function world(scene: T.Scene, drawDistance: () => number) {
   const staticWorld = group(scene)
   ground(staticWorld)
   // Signs, bus stops, benches and playground gear: too small and numerous to
-  // justify their own CSM shadow-casting cost, so they're batched apart from
+  // justify their own shadow-casting cost, so they're batched apart from
   // buildings/trees and have castShadow stripped below. They still receive
   // shadows cast onto them from above.
   const clutter = group(staticWorld)
