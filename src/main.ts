@@ -1,5 +1,6 @@
 import './style.css'
 import * as T from 'three'
+import { WebGPURenderer } from 'three/webgpu'
 import { character, people, scooter } from './actors'
 import { group } from './art'
 import { gameAudio } from './audio'
@@ -30,6 +31,9 @@ import {
 import { lobby } from './lobby'
 import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
+import { createDevOverlay, dynamicResolution, FrameStats } from './perf'
+import { createReferenceShots, createFrameRateRun } from './measure'
+import { benchmarkGPU, createSettingsControl, loadPreset, savePreset, PRESETS, type Preset } from './presets'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
 import { town } from './town'
@@ -44,16 +48,27 @@ const input = createInput()
 const audio = gameAudio(el('audio'))
 const chatter = speech(audio, el('markers'))
 
-function init() {
-  const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: false })
+async function init() {
+  const searchParams = new URLSearchParams(location.search)
+  const forceWebGL = searchParams.has('webgl')
+  const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, forceWebGL })
+  await renderer.init()
+  const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2'
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
+  renderer.toneMapping = T.AgXToneMapping
+  renderer.toneMappingExposure = 1.6
+
+  let preset: Preset = loadPreset() ?? (await benchmarkGPU(forceWebGL))
+  savePreset(preset)
+  let renderScale = 1
   const scene = new T.Scene()
   const camera = new T.PerspectiveCamera(54, 1, 0.09, 1750)
   function resize() {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
-    renderer.setPixelRatio(Math.min(devicePixelRatio, 1.6, 2000 / innerWidth))
+    const cap = Math.min(devicePixelRatio, PRESETS[preset].pixelRatioCap, 2000 / innerWidth)
+    renderer.setPixelRatio(cap * renderScale)
     renderer.setSize(innerWidth, innerHeight, false)
   }
   resize()
@@ -61,13 +76,28 @@ function init() {
   scene.add(new T.HemisphereLight(0xfff4ee, 0xc8af91, 1.32))
   const sun = new T.DirectionalLight(0xffd59b, 2.48)
   sun.castShadow = true
-  sun.shadow.mapSize.set(2048, 2048)
+  sun.shadow.mapSize.set(PRESETS[preset].shadowMapSize, PRESETS[preset].shadowMapSize)
   Object.assign(sun.shadow.camera, { top: 29, bottom: -29, left: -29, right: 29, near: 0.4, far: 130 })
   sun.shadow.normalBias = 0.025
   sun.shadow.bias = -0.00018
   scene.add(sun, sun.target)
+  createSettingsControl(
+    () => preset,
+    (next) => {
+      preset = next
+      sun.shadow.mapSize.set(PRESETS[preset].shadowMapSize, PRESETS[preset].shadowMapSize)
+      sun.shadow.map?.dispose()
+      sun.shadow.map = null
+      resize()
+    },
+  )
+  const frameStats = new FrameStats()
+  const stepResolution = dynamicResolution()
+  const devOverlay = import.meta.env.DEV ? createDevOverlay() : undefined
+  const shots = import.meta.env.DEV ? createReferenceShots() : undefined
+  const benchRun = import.meta.env.DEV ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
-  const updateWorld = world(scene)
+  const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio, input.rumble, input.assists)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
@@ -583,7 +613,8 @@ function init() {
       ride.position.copy(player.root.position)
       ride.rotation.y = yaw
     }
-    sun.target.position.set(x, floor, z)
+    const shotSpot = shots?.spot()
+    sun.target.position.set(shotSpot ? shotSpot[0] : x, floor, shotSpot ? shotSpot[1] : z)
     sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
     const radius = car.driving() ? 7.6 : riding ? 5.6 : 4.52
     const lift = car.driving() ? 1.95 : 1.36
@@ -599,7 +630,8 @@ function init() {
     camera.position.set(eye[0], floor + lift + height * 0.65 + Math.tan(pitch) * length, eye[1])
     camera.rotation.set(-pitch, yaw, 0, 'YXZ')
     camera.updateMatrixWorld()
-    player.root.visible = length > 1.2 && !car.driving()
+    shots?.apply(camera, player.root, ride) // dev-only reference-shot override, before anything reads the camera
+    player.root.visible = shots ? player.root.visible : length > 1.2 && !car.driving()
     if (riding) ride.visible = player.root.visible
     updateWorld(elapsed, camera)
     moveTown(frameDt)
@@ -719,10 +751,23 @@ function init() {
     gameplayActions()
     frameDt = dt
     move(dt)
+    benchRun?.step(dt, (p, f, y) => {
+      position = p
+      floor = f
+      yaw = facing = y
+    })
     renderScene()
     hud()
     el('loading').hidden = true
     el('hud').hidden = false
+    benchRun?.record(dt)
+    frameStats.push(dt * 1000)
+    const nextScale = stepResolution(frameStats, PRESETS[preset].targetFrameMs)
+    if (nextScale !== renderScale) {
+      renderScale = nextScale
+      resize()
+    }
+    devOverlay?.(frameStats, renderer.info, backend, preset, renderScale, now / 1000)
   }
   renderer.setAnimationLoop(frame)
   // Before play: alone or with others. The open overlay keeps the loop idle until they choose;

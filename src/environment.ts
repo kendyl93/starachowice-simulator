@@ -1,5 +1,20 @@
 import * as T from 'three'
-import { Water } from 'three/addons/objects/Water.js'
+import { NodeMaterial } from 'three/webgpu'
+import { WaterMesh } from 'three/addons/objects/WaterMesh.js'
+import {
+  Fn,
+  dot,
+  max,
+  mix,
+  normalize,
+  pow,
+  positionLocal,
+  smoothstep,
+  texture as textureNode,
+  uniform,
+  vec2,
+  vec3,
+} from 'three/tsl'
 import { rand, pick } from './art'
 import { inside, land, map, nearPath, solid, block, type Point } from './geo'
 
@@ -30,60 +45,74 @@ function noise(strength = 1) {
   t.colorSpace = T.NoColorSpace
   return t
 }
-export function atmosphere(scene: T.Scene) {
-  scene.fog = new T.FogExp2(0xe2c6a0, 0.00248)
-  const sky = new T.Mesh(
-    new T.SphereGeometry(1500, 48, 24),
-    new T.ShaderMaterial({
-      side: T.BackSide,
-      depthWrite: false,
-      uniforms: { grain: { value: noise() }, sun: { value: sunlight }, time: { value: 0 } },
-      vertexShader: `varying vec3 v;
-      void main(){v=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
-      fragmentShader: `varying vec3 v;
-      uniform sampler2D grain;uniform vec3 sun;uniform float time;
-      float n(vec2 p){return texture2D(grain,p/256.).r;}
-      void main(){
-        vec3 d=normalize(v);
-        float h=max(.01,d.y);
-        vec3 c=mix(vec3(1.,.665,.352),vec3(.056,.293,.56),smoothstep(-.03,.455,pow(h,.75)));
-        vec2 uv=d.xz*vec2(1.21,2.65)/(h+.037)+time*.012;
-        float f=n(uv)*.46+n(uv*2.4)*.25+n(uv*5.8)*.17+n(uv*13.)*.08+n(uv*27.)*.04;
-        float layer=smoothstep(.42,.77,f)*smoothstep(.016,.18,h);
-        c=mix(c,vec3(.995,.845,.704),layer*.84);
-        float glow=max(0.,dot(d,sun));
-        c+=vec3(1.,.719,.35)*(.5*pow(glow,8.)+1.8*pow(glow,100.)+3.*pow(glow,1600.));
-        gl_FragColor=vec4(c,1.);
-        #include <colorspace_fragment>
-      }`,
-    }),
-  )
-  scene.add(sky)
+// Ported from the old ShaderMaterial to TSL: WebGPURenderer cannot run raw GLSL.
+// v is the sphere's local position; the sky tracks the camera, so normalizing
+// it still gives the view direction.
+// TSL's generic types don't track custom Fn graphs this deep (the stock
+// addons hit the same wall and ship as untyped .js); `any` through the graph
+// keeps this file's own exports strict while not fighting the node builder.
+function sky(scene: T.Scene) {
+  const grain: any = textureNode(noise())
+  const sample = (uv: any) => grain.sample(uv.div(256)).r
+  const sunUniform = uniform(sunlight.clone())
+  const timeUniform = uniform(0)
+  const material = new NodeMaterial()
+  material.side = T.BackSide
+  material.depthWrite = false
+  material.colorNode = Fn(() => {
+    const d: any = normalize(positionLocal)
+    const h: any = max(0.01, d.y)
+    let c: any = mix(vec3(1, 0.665, 0.352), vec3(0.056, 0.293, 0.56), smoothstep(-0.03, 0.455, pow(h, 0.75)))
+    const uv: any = d.xz.mul(vec2(1.21, 2.65)).div(h.add(0.037)).add(timeUniform.mul(0.012))
+    const f = sample(uv)
+      .mul(0.46)
+      .add(sample(uv.mul(2.4)).mul(0.25))
+      .add(sample(uv.mul(5.8)).mul(0.17))
+      .add(sample(uv.mul(13)).mul(0.08))
+      .add(sample(uv.mul(27)).mul(0.04))
+    const layer = smoothstep(0.42, 0.77, f).mul(smoothstep(0.016, 0.18, h))
+    c = mix(c, vec3(0.995, 0.845, 0.704), layer.mul(0.84))
+    const glow = max(dot(d, sunUniform), 0)
+    c = c.add(
+      vec3(1, 0.719, 0.35).mul(
+        pow(glow, 8).mul(0.5).add(pow(glow, 100).mul(1.8)).add(pow(glow, 1600).mul(3)),
+      ),
+    )
+    return c
+  })() as any
+  const mesh = new T.Mesh(new T.SphereGeometry(1500, 48, 24), material)
+  scene.add(mesh)
+  return { mesh, timeUniform }
+}
+
+// The WebGPU addon (TSL/NodeMaterial) replaces Water.js, whose onBeforeCompile
+// hook does not run under WebGPURenderer. It has no fog or texture-size options,
+// so the tint applies directly to its colorNode instead of patching GLSL.
+function lake(scene: T.Scene) {
   const shape = new T.Shape(map.lake.map(([x, z]) => new T.Vector2(x, -z)))
-  const water = new Water(new T.ShapeGeometry(shape), {
-    textureWidth: 512,
-    textureHeight: 512,
+  const water = new WaterMesh(new T.ShapeGeometry(shape), {
     waterNormals: noise(0.37),
     sunDirection: sunlight,
     sunColor: 0xffd595,
     waterColor: 0x275069,
     distortionScale: 2.2,
-    fog: true,
+    size: 3.2,
   })
+  const tinted: any = water.material.colorNode
+  water.material.colorNode = tinted.mul(vec3(0.46, 0.59, 0.73)).add(vec3(0.015, 0.046, 0.059))
   water.rotation.x = -Math.PI / 2
   water.position.y = -0.24
-  water.material.uniforms.size.value = 3.2
-  water.material.onBeforeCompile = (shader) => {
-    shader.fragmentShader = shader.fragmentShader.replace(
-      'vec3 outgoingLight = albedo;',
-      'vec3 outgoingLight = albedo * vec3(.46,.59,.73) + vec3(.015,.046,.059);',
-    )
-  }
   scene.add(water)
+  return water
+}
+
+export function atmosphere(scene: T.Scene) {
+  scene.fog = new T.FogExp2(0xe2c6a0, 0.00248)
+  const { mesh, timeUniform } = sky(scene)
+  lake(scene)
   return (t: number, camera: T.Camera) => {
-    water.material.uniforms.time.value = t * 0.16
-    sky.material.uniforms.time.value = t
-    sky.position.copy(camera.position)
+    timeUniform.value = t
+    mesh.position.copy(camera.position)
   }
 }
 
