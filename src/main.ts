@@ -2,7 +2,6 @@ import './style.css'
 import * as T from 'three'
 import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
 import { mrt, normalView, output, pass } from 'three/tsl'
-import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
 import { ao } from 'three/addons/tsl/display/GTAONode.js'
 import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { character, people, scooter } from './actors'
@@ -90,7 +89,7 @@ async function init() {
   await renderer.init()
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2'
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.VSMShadowMap // soft-edged, and cheap across several CSM cascades
+  renderer.shadowMap.type = T.PCFShadowMap // matches v1; this TSL renderer has no PCFSoft filter, and VSM washed shadows out across cascades
   renderer.toneMapping = T.AgXToneMapping
   renderer.toneMappingExposure = 1.6
 
@@ -101,6 +100,9 @@ async function init() {
   // A fixed golden-hour sky doesn't move, so one PMREM capture at load time
   // covers ambient light and reflections for the whole session (spec Q9/R2).
   scene.environment = captureSky(renderer)
+  // Kept below 1 so the sky's IBL ambient stays secondary to the sun (the key
+  // light) instead of flattening shadow contrast the way v1's flat hemi did.
+  scene.environmentIntensity = 0.6
   const camera = new T.PerspectiveCamera(54, 1, 0.09, 1750)
   function resize() {
     camera.aspect = innerWidth / innerHeight
@@ -108,44 +110,27 @@ async function init() {
     const cap = Math.min(devicePixelRatio, PRESETS[preset].pixelRatioCap, 2000 / innerWidth)
     renderer.setPixelRatio(cap * renderScale)
     renderer.setSize(innerWidth, innerHeight, false)
-    if (csm?.camera) csm.updateFrustums()
   }
   // Toned down from v1/R1's flat ambient now that the sky env map carries real
   // ambient colour and reflections; the sun stays the main driver of exposure.
   const hemi = new T.HemisphereLight(0xfff4ee, 0xc8af91, 0.55)
   scene.add(hemi)
-  const sun = new T.DirectionalLight(0xffd59b, 2.2)
+  const sun = new T.DirectionalLight(0xffd59b, 2.5)
   sun.castShadow = true
   sun.shadow.normalBias = 0.025
   sun.shadow.bias = -0.00018
-  sun.shadow.radius = 3.5 // VSM blur radius: soft golden-hour shadow edges
-  sun.shadow.blurSamples = 12
   scene.add(sun, sun.target)
-  let csm: CSMShadowNode | undefined
-  // `DirectionalLightShadow.shadowNode` is how three's own CSM example swaps in a
-  // custom shadow node; it isn't in the stock typings, hence the cast (see the
-  // similar note on TSL graphs in environment.ts).
-  const shadowHost = sun.shadow as unknown as { shadowNode: CSMShadowNode | undefined }
-  // Low keeps R1's plain single ±29m shadow box (cheapest path, and the vertex-AO
-  // bake is its fallback for everything farther out); Medium+ get cascades reaching
-  // across the town instead.
+  // CSMShadowNode (three's WebGPU/TSL cascade addon) never actually darkened
+  // anything in this renderer across every cascade count, bias and near/far
+  // tried; a single box sized per preset is the proven-working mechanism (R1's),
+  // just reaching further out on Medium+ instead of splitting into cascades.
   function configureShadows(cfg: PresetConfig) {
-    csm?.dispose()
-    csm = undefined
     sun.shadow.map?.dispose()
     sun.shadow.map = null
-    // Must be `undefined`, not `null`: AnalyticLightNode only falls back to the
-    // standard shadow node when this is strictly `undefined` (`null` bakes a
-    // literal null into the shader and breaks every lit material).
-    shadowHost.shadowNode = undefined
     sun.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize)
-    if (cfg.cascades > 0) {
-      csm = new CSMShadowNode(sun, { cascades: cfg.cascades, maxFar: cfg.shadowFar, mode: 'practical' })
-      shadowHost.shadowNode = csm
-    } else {
-      Object.assign(sun.shadow.camera, { top: 29, bottom: -29, left: -29, right: 29, near: 0.4, far: 130 })
-      sun.shadow.camera.updateProjectionMatrix()
-    }
+    const r = cfg.shadowRadius
+    Object.assign(sun.shadow.camera, { top: r, bottom: -r, left: -r, right: r, near: 0.4, far: cfg.shadowFar })
+    sun.shadow.camera.updateProjectionMatrix()
   }
   configureShadows(PRESETS[preset])
   let pipeline: RenderPipeline | undefined
@@ -166,7 +151,10 @@ async function init() {
       aoPass.samples.value = cfg.gtaoSamples
       color = color.mul(aoPass.getTextureNode())
     }
-    if (cfg.bloom) color = color.add(bloom(color, 0.35, 0.3, 1.3))
+    // Threshold is high and in linear HDR (bloom runs pre-tonemap): only the sun
+    // disc/glow and true hotspots should bloom, not the sky or lit walls, or it
+    // reads as a grey haze over the whole frame.
+    if (cfg.bloom) color = color.add(bloom(color, 0.22, 0.25, 3.2))
     pipeline = new RenderPipeline(renderer, color)
   }
   configurePipeline(PRESETS[preset])

@@ -9,7 +9,7 @@ import { parkCar } from './car'
 import { carKinds } from './traffic'
 
 // Subdivide long ways before draping them over the north bank.
-function roads(g: T.Group) {
+function roads(g: T.Group, clutter: T.Group) {
   const positions: number[] = [],
     colors: number[] = [],
     uvs: number[] = []
@@ -52,7 +52,7 @@ function roads(g: T.Group) {
         a[1] > -1400
       ) {
         const p = offset(a, yaw, width / 2 + 0.62, 0)
-        const post = group(g, p, yaw, land(p))
+        const post = group(clutter, p, yaw, land(p))
         rod(post, dark, 0, 1.34, 0, 0.052, 2.68)
         box(post, cream, 0, 2.45, 0, 2.46, 0.515, 0.094)
         sign(
@@ -176,14 +176,23 @@ export async function world(scene: T.Scene, drawDistance: () => number) {
   const updateSky = atmosphere(scene)
   const staticWorld = group(scene)
   ground(staticWorld)
-  roads(staticWorld)
+  // Signs, bus stops, benches and playground gear: too small and numerous to
+  // justify their own CSM shadow-casting cost, so they're batched apart from
+  // buildings/trees and have castShadow stripped below. They still receive
+  // shadows cast onto them from above.
+  const clutter = group(staticWorld)
+  roads(staticWorld, clutter)
   const updateTown = neighborhoods(scene, drawDistance)
   parkedCars()
   waterfront(staticWorld)
   food(staticWorld)
-  streetFurniture(staticWorld)
+  streetFurniture(clutter)
   woods(staticWorld)
   await batch(staticWorld)
+  await batch(clutter)
+  clutter.traverse((m) => {
+    if (m instanceof T.Mesh) m.castShadow = false
+  })
   const boats = [
     yacht(scene, [-169, 16], 1.64, 0x263c5b),
     yacht(scene, [-159, 15.1], 1.64, 0x893535),

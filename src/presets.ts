@@ -7,8 +7,9 @@ export type PresetConfig = {
   shadowMapSize: number
   cellDrawDistance: number
   targetFrameMs: number
-  // R2: 0 cascades means no CSM at all (the plain single ±29m shadow box from R1).
-  cascades: number
+  // Half-extent and far plane of the single orthographic shadow box (R1's
+  // mechanism; see main.ts's configureShadows for why it isn't cascaded).
+  shadowRadius: number
   shadowFar: number
   gtao: boolean
   gtaoSamples: number
@@ -23,7 +24,7 @@ export const PRESETS: Record<Preset, PresetConfig> = {
     shadowMapSize: 1024,
     cellDrawDistance: 450,
     targetFrameMs: 33,
-    cascades: 0,
+    shadowRadius: 29,
     shadowFar: 130,
     gtao: false,
     gtaoSamples: 8,
@@ -34,8 +35,8 @@ export const PRESETS: Record<Preset, PresetConfig> = {
     shadowMapSize: 1536,
     cellDrawDistance: 690,
     targetFrameMs: 16.6,
-    cascades: 2,
-    shadowFar: 420,
+    shadowRadius: 150,
+    shadowFar: 280,
     gtao: true,
     gtaoSamples: 8,
     bloom: true,
@@ -45,8 +46,8 @@ export const PRESETS: Record<Preset, PresetConfig> = {
     shadowMapSize: 2048,
     cellDrawDistance: 950,
     targetFrameMs: 16.6,
-    cascades: 3,
-    shadowFar: 600,
+    shadowRadius: 200,
+    shadowFar: 350,
     gtao: true,
     gtaoSamples: 16,
     bloom: true,
@@ -56,8 +57,8 @@ export const PRESETS: Record<Preset, PresetConfig> = {
     shadowMapSize: 2048,
     cellDrawDistance: 1300,
     targetFrameMs: 16.6,
-    cascades: 4,
-    shadowFar: 800,
+    shadowRadius: 250,
+    shadowFar: 420,
     gtao: true,
     gtaoSamples: 24,
     bloom: true,
