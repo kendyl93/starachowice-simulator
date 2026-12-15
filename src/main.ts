@@ -1,6 +1,9 @@
 import './style.css'
 import * as T from 'three'
-import { WebGPURenderer } from 'three/webgpu'
+import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { mrt, normalView, output, pass } from 'three/tsl'
+import { ao } from 'three/addons/tsl/display/GTAONode.js'
+import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { character, people, scooter } from './actors'
 import { group } from './art'
 import { gameAudio } from './audio'
@@ -8,7 +11,7 @@ import { belfry } from './bells'
 import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
 import { createCarCamera } from './camera'
 import { loadCarModels } from './carModels'
-import { sunlight } from './environment'
+import { captureSky, sunlight } from './environment'
 import { createInput } from './input'
 import {
   angle,
@@ -35,7 +38,15 @@ import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
 import { createDevOverlay, dynamicResolution, FrameStats } from './perf'
 import { createReferenceShots, createFrameRateRun } from './measure'
-import { benchmarkGPU, createSettingsControl, loadPreset, savePreset, PRESETS, type Preset } from './presets'
+import {
+  benchmarkGPU,
+  createSettingsControl,
+  loadPreset,
+  savePreset,
+  PRESETS,
+  type Preset,
+  type PresetConfig,
+} from './presets'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
 import { town } from './town'
@@ -80,7 +91,7 @@ async function init() {
   await renderer.init()
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2'
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.type = T.PCFShadowMap // matches v1; this TSL renderer has no PCFSoft filter, and VSM washed shadows out across cascades
   renderer.toneMapping = T.AgXToneMapping
   renderer.toneMappingExposure = 1.6
 
@@ -88,6 +99,14 @@ async function init() {
   savePreset(preset)
   let renderScale = 1
   const scene = new T.Scene()
+  // A fixed golden-hour sky doesn't move, so one PMREM capture at load time
+  // covers ambient light and reflections for the whole session (spec Q9/R2).
+  scene.environment = captureSky(renderer)
+  // Kept well below 1 so the sky's IBL ambient stays secondary to the sun (the key
+  // light): at 0.6 the ambient fill was lifting shadowed surfaces enough to wash out
+  // the sun's cast shadows (confirmed by dropping this to 0.15 and watching a crisp,
+  // dark shadow reappear under parked cars on Lelewela — review round 2).
+  scene.environmentIntensity = 0.4
   const BASE_FOV = 54
   const camera = new T.PerspectiveCamera(BASE_FOV, 1, 0.09, 1750)
   const carCam = createCarCamera()
@@ -98,23 +117,84 @@ async function init() {
     renderer.setPixelRatio(cap * renderScale)
     renderer.setSize(innerWidth, innerHeight, false)
   }
-  resize()
-  window.addEventListener('resize', resize)
-  scene.add(new T.HemisphereLight(0xfff4ee, 0xc8af91, 1.32))
-  const sun = new T.DirectionalLight(0xffd59b, 2.48)
+  // Toned down from v1/R1's flat ambient now that the sky env map carries real
+  // ambient colour and reflections; the sun stays the main driver of exposure.
+  const hemi = new T.HemisphereLight(0xfff4ee, 0xc8af91, 0.55)
+  scene.add(hemi)
+  const sun = new T.DirectionalLight(0xffd59b, 2.5)
   sun.castShadow = true
-  sun.shadow.mapSize.set(PRESETS[preset].shadowMapSize, PRESETS[preset].shadowMapSize)
-  Object.assign(sun.shadow.camera, { top: 29, bottom: -29, left: -29, right: 29, near: 0.4, far: 130 })
   sun.shadow.normalBias = 0.025
   sun.shadow.bias = -0.00018
   scene.add(sun, sun.target)
+  // CSMShadowNode (three's WebGPU/TSL cascade addon) never actually darkened
+  // anything in this renderer across every cascade count, bias and near/far
+  // tried; a single box sized per preset is the proven-working mechanism (R1's),
+  // just reaching further out on Medium+ instead of splitting into cascades.
+  function configureShadows(cfg: PresetConfig) {
+    sun.shadow.map?.dispose()
+    sun.shadow.map = null
+    sun.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize)
+    const r = cfg.shadowRadius
+    Object.assign(sun.shadow.camera, { top: r, bottom: -r, left: -r, right: r, near: 0.4, far: cfg.shadowFar })
+    sun.shadow.camera.updateProjectionMatrix()
+  }
+  // `sunlight` is a fixed direction (the sky never moves), so a world-space right/up
+  // basis for the shadow camera can be built once and reused every frame.
+  const shadowUp = Math.abs(sunlight.y) > 0.999 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0)
+  const shadowRight = new T.Vector3().crossVectors(sunlight, shadowUp).normalize()
+  shadowUp.crossVectors(shadowRight, sunlight).normalize()
+  // The shadow box follows the player every frame; without snapping, sub-texel jitter in
+  // its position makes the shadow map resample at a different offset each frame, so the
+  // shadow visibly swims/shimmers as you walk. Rounding the target to whole texels (in the
+  // shadow camera's own right/up axes, not world axes) keeps each texel mapped to the same
+  // world spot between frames.
+  function moveSunTo(x: number, y: number, z: number, texel: number) {
+    const rightDist = x * shadowRight.x + y * shadowRight.y + z * shadowRight.z
+    const upDist = x * shadowUp.x + y * shadowUp.y + z * shadowUp.z
+    const forwardDist = x * sunlight.x + y * sunlight.y + z * sunlight.z
+    const sr = Math.round(rightDist / texel) * texel
+    const su = Math.round(upDist / texel) * texel
+    sun.target.position.set(
+      shadowRight.x * sr + shadowUp.x * su + sunlight.x * forwardDist,
+      shadowRight.y * sr + shadowUp.y * su + sunlight.y * forwardDist,
+      shadowRight.z * sr + shadowUp.z * su + sunlight.z * forwardDist,
+    )
+    sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
+  }
+  configureShadows(PRESETS[preset])
+  let pipeline: RenderPipeline | undefined
+  // GTAO (half-res, the low-end fallback is the vertex-AO bake in art.ts/ao.ts) and a
+  // subtle bloom confined to the sun glow and bright highlights; both off on Low.
+  // TSL's generic types don't track a graph built up like this (see environment.ts);
+  // `any` keeps this function's own signature strict while not fighting the builder.
+  function configurePipeline(cfg: PresetConfig) {
+    pipeline?.dispose()
+    pipeline = undefined
+    if (!cfg.gtao && !cfg.bloom) return
+    const scenePass = pass(scene, camera)
+    scenePass.setMRT(mrt({ output, normal: normalView }))
+    let color: any = scenePass.getTextureNode('output')
+    if (cfg.gtao) {
+      const aoPass = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), camera)
+      aoPass.resolutionScale = 0.5
+      aoPass.samples.value = cfg.gtaoSamples
+      color = color.mul(aoPass.getTextureNode())
+    }
+    // Threshold is high and in linear HDR (bloom runs pre-tonemap): only the sun
+    // disc/glow and true hotspots should bloom, not the sky or lit walls, or it
+    // reads as a grey haze over the whole frame.
+    if (cfg.bloom) color = color.add(bloom(color, 0.22, 0.25, 3.2))
+    pipeline = new RenderPipeline(renderer, color)
+  }
+  configurePipeline(PRESETS[preset])
+  resize()
+  window.addEventListener('resize', resize)
   createSettingsControl(
     () => preset,
     (next) => {
       preset = next
-      sun.shadow.mapSize.set(PRESETS[preset].shadowMapSize, PRESETS[preset].shadowMapSize)
-      sun.shadow.map?.dispose()
-      sun.shadow.map = null
+      configureShadows(PRESETS[preset])
+      configurePipeline(PRESETS[preset])
       resize()
     },
   )
@@ -127,7 +207,7 @@ async function init() {
   const shots = MEASURE ? createReferenceShots() : undefined
   const benchRun = MEASURE ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
-  const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
+  const updateWorld = await world(scene, () => PRESETS[preset].cellDrawDistance)
   await loadCarModels()
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio, input.rumble, input.assists)
@@ -676,8 +756,13 @@ async function init() {
       ride.rotation.y = yaw
     }
     const shotSpot = shots?.spot()
-    sun.target.position.set(shotSpot ? shotSpot[0] : x, floor, shotSpot ? shotSpot[1] : z)
-    sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
+    const cfg = PRESETS[preset]
+    moveSunTo(
+      shotSpot ? shotSpot[0] : x,
+      floor,
+      shotSpot ? shotSpot[1] : z,
+      (2 * cfg.shadowRadius) / cfg.shadowMapSize,
+    )
     // The car gets its own chase/bonnet rig (src/camera.ts); walking and the scooter keep the
     // plain behind-the-player cam they've always had.
     let length = 0
@@ -758,7 +843,8 @@ async function init() {
       label(targetMarker, p, level + 2.44, true)
     }
     online.update(elapsed, frameDt, camera)
-    renderer.render(scene, camera)
+    if (pipeline) pipeline.render()
+    else renderer.render(scene, camera)
   }
   // Pedestrians and traffic, on their own clock: in multiplayer the world keeper keeps them going
   // for everyone even while its own game is paused.

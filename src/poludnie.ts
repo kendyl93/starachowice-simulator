@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
+import { beam, bevel, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
 import { parkCar } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import { miodowaBuilding, miodowaStreet } from './miodowa'
@@ -216,7 +216,7 @@ function wamed(g: T.Group, b: Building) {
   const center = offset([0, 0], yaw, Math.min(...xs) + w / 2, -Math.min(...zs) - dd / 2)
   const site = group(g, center, yaw, y + h)
   for (const s of [-1, 1])
-    box(site, roof, s * w * 0.24, w * 0.118, 0, w * 0.56 + 0.3, 0.22, dd * 0.86).rotation.z = -s * 0.46
+    bevel(site, roof, s * w * 0.24, w * 0.118, 0, w * 0.56 + 0.3, 0.22, dd * 0.86).rotation.z = -s * 0.46
   rod(site, 0x8d6e5a, w * 0.1, w * 0.236 + 1.1, dd * 0.1, 0.33, 2.2)
   rod(site, 0x8d6e5a, -w * 0.15, w * 0.236 + 1.3, -dd * 0.15, 0.33, 2.6)
   // Entrance steps and an "H" sign at the bay, plus the clinic/optician signage.
@@ -297,7 +297,7 @@ function wanacja(g: T.Group, b: Building) {
   const center = offset([0, 0], yaw, Math.min(...xs) + w / 2, -Math.min(...zs) - dd / 2)
   const site = group(g, center, yaw, y + h)
   for (const s of [-1, 1])
-    box(site, roof, s * w * 0.25, w * 0.11, 0, w * 0.55 + 0.3, 0.22, dd * 0.9).rotation.z = -s * 0.5
+    bevel(site, roof, s * w * 0.25, w * 0.11, 0, w * 0.55 + 0.3, 0.22, dd * 0.9).rotation.z = -s * 0.5
   rod(site, 0x6b5a48, -w * 0.1, w * 0.22 + 1.2, dd * 0.2, 0.3, 2.4)
 }
 

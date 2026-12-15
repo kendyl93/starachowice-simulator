@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { NodeMaterial } from 'three/webgpu'
+import { NodeMaterial, PMREMGenerator, type Renderer } from 'three/webgpu'
 import { WaterMesh } from 'three/addons/objects/WaterMesh.js'
 import {
   Fn,
@@ -107,6 +107,22 @@ function lake(scene: T.Scene) {
   water.position.y = -0.24
   scene.add(water)
   return water
+}
+
+// The time of day is fixed (spec Q9), so one capture of the sky dome alone (not
+// the whole scene: buildings would bake in a static reflection from wherever the
+// capture point happens to be) covers ambient light and reflections for the
+// session. Used once at load time, then disposed.
+export function captureSky(renderer: Renderer): T.Texture {
+  const scratch = new T.Scene()
+  const { mesh } = sky(scratch)
+  mesh.position.set(0, 0, 0)
+  const pmrem = new PMREMGenerator(renderer)
+  const target = pmrem.fromScene(scratch, 0, 1, 2000)
+  pmrem.dispose()
+  mesh.geometry.dispose()
+  mesh.material.dispose()
+  return target.texture
 }
 
 export function atmosphere(scene: T.Scene) {
