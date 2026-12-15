@@ -6,6 +6,7 @@ import { group } from './art'
 import { gameAudio } from './audio'
 import { belfry } from './bells'
 import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
+import { createCarCamera } from './camera'
 import { sunlight } from './environment'
 import { createInput } from './input'
 import {
@@ -47,6 +48,29 @@ const atlas = el('atlas')
 const input = createInput()
 const audio = gameAudio(el('audio'))
 const chatter = speech(audio, el('markers'))
+const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+// Driving HUD elements, read and written every frame while driving (hud()'s updateDash()).
+const dash = el('dash')
+const dashGear = el('dashGear')
+const dashKmh = el('dashKmh')
+const dashRev = el('dashRev')
+const dashRevFill = dashRev.querySelector('i')!
+
+// Get-in/out dip-to-black: runs `action` once the screen is fully black, then lets it fade
+// back. Skipped under reduced motion rather than shortened, since there's then nothing to ease.
+const fade = el('fade')
+let fading = false
+function fadeThrough(action: () => void) {
+  if (reducedMotion || fading) return action()
+  fading = true
+  fade.classList.add('show')
+  setTimeout(() => {
+    action()
+    fade.classList.remove('show')
+    setTimeout(() => (fading = false), 125)
+  }, 125)
+}
 
 async function init() {
   const searchParams = new URLSearchParams(location.search)
@@ -63,7 +87,9 @@ async function init() {
   savePreset(preset)
   let renderScale = 1
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(54, 1, 0.09, 1750)
+  const BASE_FOV = 54
+  const camera = new T.PerspectiveCamera(BASE_FOV, 1, 0.09, 1750)
+  const carCam = createCarCamera()
   function resize() {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -102,7 +128,7 @@ async function init() {
   const online = multiplayer(scene)
   const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)
-  const car = cars(scene, audio, input.rumble)
+  const car = cars(scene, audio, input.rumble, input.assists)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
   const shared = town(online, life, updateTraffic, chatter)
@@ -174,6 +200,15 @@ async function init() {
   let warning = '',
     warnUntil = 0,
     dragging = false
+  // Driving HUD fade state: holds at full opacity on a shift, a hard change of speed, or just
+  // getting in, then settles back to .steady once nothing has moved for a moment.
+  let dashWasDriving = false,
+    dashActiveUntil = 0,
+    dashLastKmh = -1,
+    dashLastGear = '',
+    dashLastSpeedMs = 0,
+    dashLastRpm = -1,
+    dashLastRedline = false
   const visits = people.map(() => 0)
   park(position, yaw, floor)
   const racing = () => stage >= 0
@@ -379,24 +414,30 @@ async function init() {
   function use() {
     if (car.driving()) {
       if (Math.abs(car.speed()) > 2.5) return notify('Zatrzymaj auto, żeby wysiąść')
-      const door = car.exit()
-      if (!door) return notify('Za ciasno, żeby otworzyć drzwi')
-      position = door
-      floor = elevation(door, floor)
-      speed = 0
-      audio.radio(false)
-      return audio.ping(410)
+      return fadeThrough(() => {
+        const door = car.exit()
+        if (!door) return notify('Za ciasno, żeby otworzyć drzwi')
+        position = door
+        floor = elevation(door, floor)
+        speed = 0
+        audio.radio(false)
+        audio.ping(410)
+      })
     }
     const spot = enterable()
     if (!spot) return toggleRide()
-    car.enter(spot)
-    position = car.at()
-    floor = car.floor()
-    yaw = facing = car.yaw()
-    speed = 0
-    audio.radio(true) // Inside the tap: phones only start media from a gesture.
-    audio.ping(520)
-    notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica  •  R – radio', 2.6)
+    fadeThrough(() => {
+      car.enter(spot)
+      position = car.at()
+      floor = car.floor()
+      yaw = facing = car.yaw()
+      speed = 0
+      carCam.entered(facing) // snap the chase/bonnet rig to the car instead of lagging in
+      dashRev.style.setProperty('--redline', `${Math.round((car.redlineRpm() / car.maxRpm()) * 100)}%`)
+      audio.radio(true) // Inside the tap: phones only start media from a gesture.
+      audio.ping(520)
+      notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica  •  R – radio', 2.6)
+    })
   }
   function tune() {
     if (!car.driving()) return
@@ -441,6 +482,13 @@ async function init() {
       audio.ping(350)
     }
   }
+  let cinematic = false
+  function toggleCinematic() {
+    cinematic = !cinematic
+    document.body.classList.toggle('cinematic', cinematic)
+    el('cinematicBack').hidden = !cinematic
+  }
+  el('cinematicBack').onclick = toggleCinematic
   // Map and pause/escape work even behind a dialog or the atlas, exactly as before; everything
   // else is gated below, once the atlas and any dialog are out of the way.
   let wasPeekHeld = false
@@ -475,6 +523,8 @@ async function init() {
     if (a.enterExit) use()
     if (a.tune) tune()
     if (a.jump) jump()
+    if (a.cameraSwitch && car.driving()) carCam.switchMode()
+    if (a.cinematic) toggleCinematic()
   }
   window.addEventListener('blur', () => {
     dragging = false
@@ -619,19 +669,52 @@ async function init() {
     const shotSpot = shots?.spot()
     sun.target.position.set(shotSpot ? shotSpot[0] : x, floor, shotSpot ? shotSpot[1] : z)
     sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
-    const radius = car.driving() ? 7.6 : riding ? 5.6 : 4.52
-    const lift = car.driving() ? 1.95 : 1.36
-    let length = radius * Math.cos(pitch)
-    for (let d = 0.35; d < length; d += 0.2) {
-      const behind = offset(position, yaw, 0, -d)
-      if (solid(behind, 0.14) || land(behind) > floor + lift - 0.39 + Math.tan(pitch) * d) {
-        length = Math.max(0.18, d - 0.21)
-        break
+    // The car gets its own chase/bonnet rig (src/camera.ts); walking and the scooter keep the
+    // plain behind-the-player cam they've always had.
+    let length = 0
+    if (car.driving()) {
+      carCam.update(
+        camera,
+        BASE_FOV,
+        {
+          position,
+          floor,
+          facing,
+          speed: car.speed(),
+          yawRate: car.yawRate(),
+          accelX: car.accelX(),
+          accelY: car.accelY(),
+          pitch: car.pitch(),
+          roll: car.roll(),
+          shiftPulse: car.shiftPulse(),
+          impactPulse: car.impactPulse(),
+          bumpPulse: car.bumpPulse(),
+          bonnet: car.bonnetView(),
+          lookYaw: yaw,
+          lookPitch: pitch,
+          dragging,
+        },
+        frameDt,
+      )
+    } else {
+      if (camera.fov !== BASE_FOV) {
+        camera.fov = BASE_FOV
+        camera.updateProjectionMatrix()
       }
+      const radius = riding ? 5.6 : 4.52,
+        lift = 1.36
+      length = radius * Math.cos(pitch)
+      for (let d = 0.35; d < length; d += 0.2) {
+        const behind = offset(position, yaw, 0, -d)
+        if (solid(behind, 0.14) || land(behind) > floor + lift - 0.39 + Math.tan(pitch) * d) {
+          length = Math.max(0.18, d - 0.21)
+          break
+        }
+      }
+      const eye = offset(position, yaw, 0, -length)
+      camera.position.set(eye[0], floor + lift + height * 0.65 + Math.tan(pitch) * length, eye[1])
+      camera.rotation.set(-pitch, yaw, 0, 'YXZ')
     }
-    const eye = offset(position, yaw, 0, -length)
-    camera.position.set(eye[0], floor + lift + height * 0.65 + Math.tan(pitch) * length, eye[1])
-    camera.rotation.set(-pitch, yaw, 0, 'YXZ')
     camera.updateMatrixWorld()
     shots?.apply(camera, player.root, ride) // dev-only reference-shot override, before anything reads the camera
     player.root.visible = shots ? player.root.visible : length > 1.2 && !car.driving()
@@ -690,6 +773,49 @@ async function init() {
     m.style.left = (1 + v.x) * 50 + '%'
     m.style.top = `calc(${(1 - v.y) * 50}% + ${Math.sin(elapsed * 2.4) * 3}px)`
   }
+  // A hard change of pace: faster than real cars' typical cruising accel/decel, so easing on
+  // and off the gas at a steady pace still lets the HUD fade; only a real stab doesn't.
+  const HARD_ACCEL = 3.2
+  const DASH_ACTIVE_FOR = 1.1
+  function updateDash(driving: boolean) {
+    if (driving !== dashWasDriving) {
+      dash.hidden = !driving
+      if (driving) {
+        dashActiveUntil = elapsed + DASH_ACTIVE_FOR // just got in
+        dashLastKmh = -1
+        dashLastGear = ''
+        dashLastSpeedMs = speed
+      }
+    }
+    dashWasDriving = driving
+    if (!driving) return
+
+    const kmh = Math.round(Math.abs(speed) * 3.6)
+    const gear = car.gear()
+    const gearLabel = gear === 0 ? 'R' : Math.abs(speed) < 0.3 ? 'N' : String(gear)
+    const accel = frameDt > 0 ? (speed - dashLastSpeedMs) / frameDt : 0
+    if (gearLabel !== dashLastGear || car.shifting() || Math.abs(accel) > HARD_ACCEL)
+      dashActiveUntil = elapsed + DASH_ACTIVE_FOR
+    dash.classList.toggle('steady', elapsed > dashActiveUntil)
+
+    if (kmh !== dashLastKmh) dashKmh.textContent = String(kmh)
+    if (gearLabel !== dashLastGear) dashGear.textContent = gearLabel
+    dashLastKmh = kmh
+    dashLastGear = gearLabel
+    dashLastSpeedMs = speed
+
+    const rpm = Math.round(car.rpm())
+    if (rpm !== dashLastRpm) {
+      const pct = T.MathUtils.clamp((rpm - car.idleRpm()) / (car.maxRpm() - car.idleRpm()), 0, 1)
+      dashRevFill.style.transform = `scaleX(${pct})`
+      dashLastRpm = rpm
+    }
+    const redline = rpm >= car.redlineRpm()
+    if (redline !== dashLastRedline) {
+      dashRevFill.classList.toggle('redline', redline)
+      dashLastRedline = redline
+    }
+  }
   let lastMap = -1,
     lastQuarter = -1
   let previousDistrict = ''
@@ -731,10 +857,9 @@ async function init() {
     else if (spot) notice.innerHTML = '<kbd>E</kbd> Wsiądź • samochód'
     else if (!notice.hidden) notice.textContent = warning
     const driving = car.driving()
-    el('speed').hidden = !riding && !driving
-    el('speed').querySelector('div')!.textContent = driving ? audio.station() : 'Kukiryniarz'
-    if (riding || driving)
-      el('speed').querySelector('b')!.textContent = String(Math.round(Math.abs(speed) * 3.6))
+    el('speed').hidden = !riding
+    if (riding) el('speed').querySelector('b')!.textContent = String(Math.round(Math.abs(speed) * 3.6))
+    updateDash(driving)
     el('mount').textContent = driving ? 'Wysiądź' : riding ? 'Zsiądź' : spot ? 'Wsiądź' : 'Hulajnoga'
     el('shift').parentElement!.hidden = driving
     el('radioKey').hidden = el('radioBtn').hidden = !driving

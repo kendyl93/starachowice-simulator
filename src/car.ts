@@ -3,7 +3,9 @@ import { box } from './art'
 import { rig as mergeRigid } from './actors'
 import type { gameAudio } from './audio'
 import { block, canMove, elevation, offset, unobstruct, woodenDeck, type Path, type Point } from './geo'
+import type { Assists } from './input'
 import { carKinds, fleet, sedan, type Model, type Pose } from './traffic'
+import { createVehicleState, stepVehicle, VEHICLE_TYPES, type VehicleParams } from './vehicle'
 
 // Parked cars register here while the world is built; the player can drive any of them.
 type Spot = { p: Point; yaw: number; floor: number; color: number; model: Model; shape: Path; moved: boolean }
@@ -14,18 +16,11 @@ export function parkCar(p: Point, yaw: number, color: number, model: Model = sed
   lot.push({ p, yaw, floor: elevation(p), color, model, shape: block(p, 1.84, 4.24, yaw), moved: false })
 }
 
-// Handling shared by every car. Speeds in m/s, accelerations in m/s²; top speed, pull, steering
-// lock and cornering grip instead come from the model's carKinds entry (src/traffic.ts), so a
-// sports car is quicker and tighter than a pickup.
+// Body geometry for the settle() suspension sample and the collision outline: one generic shape
+// for every model, since the five v2 types don't have distinct meshes yet (J1). The sim-lite
+// physics itself (src/vehicle.ts) already uses each type's own wheelbase, track and mass.
 const WHEELBASE = 2.72,
-  TRACK = 1.71,
-  REVERSE = 5.5,
-  BACK = 3.2,
-  BRAKE = 10,
-  HANDBRAKE = 7
-// Gear top speeds for the rev counter, as a fraction of the car's own top speed (matches the
-// sedan's 7.5/13.5/19 of its 25 m/s).
-const gearRatios = [0.3, 0.54, 0.76, 1]
+  TRACK = 1.71
 // Body outline at the kerb-check radius of solid(): corners, ends and both sides.
 const outline: Point[] = [
   ...[-0.62, 0, 0.62].flatMap(
@@ -43,7 +38,6 @@ const outline: Point[] = [
       ] as Point[],
   ),
 ]
-const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 // Above this the car knocks people and the scooter flying; below it nudges them aside.
 export const KNOCK = 6 / 3.6
 // How far p is from the car body; zero inside.
@@ -57,18 +51,18 @@ export function gap(c: { x: number; z: number; yaw: number }, [x, z]: Point) {
     Math.max(0, Math.abs(dx * s + dz * k) - HALF_L),
   )
 }
-// y from the deck or ground under both axles; pitch and roll follow the slope.
+// y from the deck or ground under both axles; pitch and roll follow the slope. Returns the raw
+// ground-following tilt (no suspension added) so D3's chase cam can turn a sudden change in it
+// — a kerb or a pothole — into a small jolt.
 function settle(o: T.Object3D, [x, z]: Point, yaw: number, floor: number, pitch = 0, roll = 0) {
   const h = (right: number, forward: number) => elevation(offset([x, z], yaw, right, forward), floor)
   const front = h(0, WHEELBASE / 2),
     rear = h(0, -WHEELBASE / 2)
+  const terrainPitch = Math.atan2(front - rear, WHEELBASE),
+    terrainRoll = Math.atan2(h(TRACK / 2, 0) - h(-TRACK / 2, 0), TRACK)
   o.position.set(x, (front + rear) / 2 + 0.045, z)
-  o.rotation.set(
-    Math.atan2(front - rear, WHEELBASE) + pitch,
-    yaw,
-    Math.atan2(h(TRACK / 2, 0) - h(-TRACK / 2, 0), TRACK) + roll,
-    'YXZ',
-  )
+  o.rotation.set(terrainPitch + pitch, yaw, terrainRoll + roll, 'YXZ')
+  return { terrainPitch, terrainRoll }
 }
 
 // Something the car knocks flies off like a leaf: thrown along and out to the side it was hit
@@ -178,6 +172,7 @@ export function cars(
   scene: T.Scene,
   audio: ReturnType<typeof gameAudio>,
   rumble: (strength: number, ms: number) => void = () => {},
+  assists: Assists = { stability: true },
 ) {
   // Instance the parked rows per model and 96 m cell, so distant ones are culled.
   const cells = new Map<string, Spot[]>(),
@@ -212,25 +207,24 @@ export function cars(
     })
   }
 
-  let spot: Spot | undefined, body: ReturnType<typeof rig> | undefined
+  let spot: Spot | undefined, body: ReturnType<typeof rig> | undefined, bonnetAnchor: T.Object3D | undefined
   const c = {
     x: 0,
     z: 0,
-    yaw: 0,
-    course: 0,
-    speed: 0,
-    steer: 0,
     floor: 0,
-    pitch: 0,
-    roll: 0,
-    gear: 1,
-    rpm: 0,
     shift: 0,
-    top: carKinds[0].top,
-    pull: carKinds[0].pull,
-    lock: carKinds[0].lock,
-    grip: carKinds[0].grip,
+    kind: VEHICLE_TYPES.cityCar as VehicleParams,
+    // D3's chase cam reads these: a decaying hit strength and a kerb/pothole jolt (the previous
+    // frame's ground tilt, so the jolt is a delta, not a level).
+    impactPulse: 0,
+    bumpPulse: 0,
+    prevTerrainPitch: 0,
+    prevTerrainRoll: 0,
+    ...createVehicleState(),
   }
+  // Reused every frame so reading the bonnet cam's pose allocates nothing.
+  const bonnetPos = new T.Vector3(),
+    bonnetQuat = new T.Quaternion()
   const moved: Spot[] = []
 
   // The nearest parked car within a step or two of the player.
@@ -251,10 +245,26 @@ export function cars(
     place(s, false)
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
     body = rig(scene, s.model, s.color)
+    bonnetAnchor = new T.Object3D()
+    // ~1.2 m up and just ahead of the windscreen (D3 bonnet cam); the one shared body shape
+    // (HALF_L above) stands in for all five v2 types until J1 brings their real meshes.
+    bonnetAnchor.position.set(0, 1.16, -1.15)
+    body.g.add(bonnetAnchor)
     const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
-    Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, course: s.yaw, speed: 0, steer: 0, floor: s.floor })
-    Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850 })
-    Object.assign(c, { top: kind.top, pull: kind.pull, lock: kind.lock, grip: kind.grip })
+    Object.assign(c, createVehicleState())
+    Object.assign(c, {
+      x: s.p[0],
+      z: s.p[1],
+      yaw: s.yaw,
+      floor: s.floor,
+      shift: 0,
+      impactPulse: 0,
+      bumpPulse: 0,
+      prevTerrainPitch: 0,
+      prevTerrainRoll: 0,
+    })
+    c.kind = VEHICLE_TYPES[kind.type]
+    c.rpm = c.kind.idleRpm
     drive(0, 0, 0, false)
   }
   // Park where we stand and return a free spot beside the car, driver's side first.
@@ -279,16 +289,16 @@ export function cars(
     place(spot)
     moved.push(spot)
     scene.remove(body!.g)
-    spot = body = undefined
-    c.speed = 0
+    spot = body = bonnetAnchor = undefined
+    c.vx = c.vy = c.yawRate = 0
     audio.car(0, 0, 0)
     return door ?? p
   }
 
-  // Bicycle model: the front wheels steer, yaw rate = v·tan(δ)/wheelbase. The direction of
-  // travel trails the body by a grip-limited amount, so fast corners and the handbrake slide.
-  // throttle: W +1 … S −1; steer: D +1 … A −1. `knock` throws people and the scooter aside
-  // and returns how many flew; each costs a little speed.
+  // Sim-lite physics (src/vehicle.ts) owns the rigid body, tyres, engine, gearbox and assists;
+  // this just steps it, then moves and collides the result on the 2D grid the way the old
+  // kinematic model did. throttle: W +1 … S −1; steer: D +1 … A −1. `knock` throws people and
+  // the scooter aside and returns how many flew; each costs a little speed.
   function drive(
     dt: number,
     throttle: number,
@@ -297,26 +307,11 @@ export function cars(
     knock: (c: Pose) => number = () => 0,
   ) {
     if (!spot || !body) return 0
-    const v = c.speed
-    let a = 0
-    if (throttle && Math.sign(throttle) !== Math.sign(v) && Math.abs(v) > 0.3) a = BRAKE * throttle
-    else if (throttle > 0) a = c.pull * throttle * Math.max(0, 1 - (v / c.top) ** 2)
-    else if (throttle < 0) a = BACK * throttle * Math.max(0, 1 - (v / REVERSE) ** 2)
-    c.speed += a * dt
-    const drag = 0.45 + 0.0016 * v * v + (handbrake ? HANDBRAKE : 0)
-    c.speed = Math.sign(c.speed) * Math.max(0, Math.abs(c.speed) - drag * dt)
-    const lock = c.lock / (1 + (v * v) / 60)
-    // The wheel eases toward the target faster at parking speed and settles to the old rate
-    // once rolling, so this one speed curve both narrows the lock and paces how fast it's used.
-    const rate = 2.4 + 5 / (1 + (v * v) / 50)
-    c.steer += T.MathUtils.clamp(-steer * lock - c.steer, -rate * dt, rate * dt)
-    const turn = (c.speed * Math.tan(c.steer)) / WHEELBASE
-    const from = c.yaw
-    c.yaw = wrap(c.yaw + turn * dt)
-    const grip = (handbrake ? 1.6 : 11 - 6 * Math.min(1, Math.abs(v) / c.top)) * c.grip
-    const slip = wrap(c.yaw - c.course)
-    c.course = wrap(c.course + slip * Math.min(1, dt * grip))
-    c.speed *= 1 - Math.min(1, Math.abs(slip) * dt * 0.8)
+    const from = c.yaw,
+      prevGear = c.gear
+    stepVehicle(c, c.kind, { gas: throttle, steer, handbrake, stability: assists.stability }, dt)
+    c.shift = prevGear !== c.gear && prevGear && c.gear ? 0.22 : Math.max(0, c.shift - dt)
+    c.impactPulse = Math.max(0, c.impactPulse - dt * 3)
 
     // Sub-steps of at most 15 cm can't cross the 32 cm margin round any wall or car.
     const free = (p: Point, yaw: number) =>
@@ -324,12 +319,14 @@ export function cars(
         const q = offset(p, yaw, x, -z)
         return canMove(q, c.floor, true) && !woodenDeck(q)
       })
-    const dist = c.speed * dt,
-      n = Math.ceil(Math.abs(dist) / 0.15)
+    const right = c.vy * dt,
+      forward = c.vx * dt,
+      dist = Math.hypot(right, forward),
+      n = Math.ceil(dist / 0.15)
     for (let j = 0; j < n; j++) {
       const here: Point = [c.x, c.z],
-        next = offset(here, c.course, 0, dist / n),
-        step = Math.abs(dist / n)
+        next = offset(here, c.yaw, right / n, forward / n),
+        step = dist / n
       // Full move, then without the turn, then slide along the obstacle losing speed.
       const ok = (
         [
@@ -342,54 +339,59 @@ export function cars(
         ([p, yaw], i) => (i < 2 || Math.hypot(p[0] - here[0], p[1] - here[1]) > step * 0.3) && free(p, yaw),
       )
       if (!ok) {
-        if (Math.abs(c.speed) > 2.5) {
-          const strength = Math.min(1, Math.abs(c.speed) / 14)
+        const impact = Math.hypot(c.vx, c.vy)
+        if (impact > 2.5) {
+          const strength = Math.min(1, impact / 14)
           audio.thud(strength)
           rumble(strength, 160)
+          c.impactPulse = Math.max(c.impactPulse, strength)
         }
-        c.speed = Math.abs(c.speed) > 3 ? -c.speed * 0.12 : 0
-        c.yaw = c.course = from
+        const bounce = impact > 3 ? -0.12 : 0
+        c.vx *= bounce
+        c.vy *= bounce
+        c.yaw = from
         break
       }
       ;[[c.x, c.z], c.yaw] = ok
-      if (c.yaw === from) c.course = from
-      if (ok[0] !== next) c.speed *= 0.5 + (0.5 * Math.hypot(c.x - here[0], c.z - here[1])) / step
+      if (ok[0] !== next) {
+        const scale = 0.5 + (0.5 * Math.hypot(c.x - here[0], c.z - here[1])) / step
+        c.vx *= scale
+        c.vy *= scale
+      }
       c.floor = elevation([c.x, c.z], c.floor)
-      const hits = knock({ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed })
+      const hits = knock({ x: c.x, z: c.z, yaw: c.yaw, speed: c.vx })
       if (hits) {
-        c.speed *= 0.92 ** hits
+        c.vx *= 0.92 ** hits
+        c.vy *= 0.92 ** hits
         audio.thud(0.1, 175)
         rumble(0.18, 90)
+        c.impactPulse = Math.max(c.impactPulse, 0.12)
       }
     }
 
-    // Squat under throttle, dive under braking, lean out of corners.
-    const surge = dt ? (c.speed - v) / dt : 0
-    c.pitch = T.MathUtils.damp(c.pitch, T.MathUtils.clamp(surge, -10, 7) * 0.0045, 6, dt)
-    c.roll = T.MathUtils.damp(c.roll, T.MathUtils.clamp(-c.speed * turn * 0.011, -0.07, 0.07), 5, dt)
-    settle(body.g, [c.x, c.z], c.yaw, c.floor, c.pitch, c.roll)
+    const { terrainPitch, terrainRoll } = settle(body.g, [c.x, c.z], c.yaw, c.floor, c.pitch, c.roll)
+    const jolt = Math.abs(terrainPitch - c.prevTerrainPitch) + Math.abs(terrainRoll - c.prevTerrainRoll)
+    c.bumpPulse = Math.max(0, c.bumpPulse - dt * 5, Math.min(1, jolt * 9))
+    c.prevTerrainPitch = terrainPitch
+    c.prevTerrainRoll = terrainRoll
     for (const w of body.wheels) {
+      const spin = c.wheelSpin[(w.front ? 0 : 2) + (w.side > 0 ? 1 : 0)]
       if (w.front) w.steer.rotation.y = c.steer
-      w.spin.rotation.x -= (c.speed * dt) / 0.35
+      w.spin.rotation.x -= spin * dt
     }
 
-    // Four-speed automatic for the rev counter; each change lifts off the gas briefly.
-    const gears = [REVERSE, ...gearRatios.map((r) => r * c.top)]
-    const sp = Math.abs(c.speed),
-      gear = c.gear
-    if (c.speed < -0.3) c.gear = 0
-    else {
-      c.gear = Math.max(1, c.gear)
-      while (c.gear < 4 && sp > gears[c.gear] * 0.95) c.gear++
-      while (c.gear > 1 && sp < gears[c.gear - 1] * 0.6) c.gear--
-    }
-    const rev = 850 + 5300 * Math.min(1.05, sp / gears[c.gear]) + (sp < 1 ? 900 * Math.abs(throttle) : 0)
-    c.rpm = T.MathUtils.damp(c.rpm, rev, 7, dt)
-    c.shift = gear !== c.gear && gear && c.gear ? 0.22 : Math.max(0, c.shift - dt)
-    // Load: full when pulling hard, easing off as the car nears its pace; none when coasting.
-    const pulling = a * Math.sign(c.speed || throttle) > 0 && !c.shift
-    audio.car(c.rpm, pulling ? Math.abs(throttle) * (0.35 + 0.65 * Math.min(1, Math.abs(a) / c.pull)) : 0, sp)
-    return Math.abs(dist)
+    audio.car(c.rpm, c.shift ? c.load * 0.3 : c.load, Math.abs(c.vx))
+    return dist
+  }
+
+  // The bonnet cam's exact pose (D3): rigidly mounted, so it reads the body's full transform —
+  // suspension pitch/roll and ground-following tilt both included — not a recomputation of it.
+  function bonnetView() {
+    if (!body || !bonnetAnchor) return undefined
+    bonnetAnchor.updateWorldMatrix(true, false)
+    bonnetAnchor.getWorldPosition(bonnetPos)
+    bonnetAnchor.getWorldQuaternion(bonnetQuat)
+    return { position: bonnetPos, quaternion: bonnetQuat }
   }
 
   return {
@@ -402,10 +404,27 @@ export function cars(
     floor: () => c.floor,
     color: () => spot?.color ?? 0,
     yaw: () => c.yaw,
-    speed: () => c.speed,
+    speed: () => c.vx,
+    // D3's chase and bonnet cams.
+    yawRate: () => c.yawRate,
+    pitch: () => c.pitch,
+    roll: () => c.roll,
+    accelX: () => c.prevAx,
+    accelY: () => c.prevAy,
+    shiftPulse: () => c.shift,
+    impactPulse: () => c.impactPulse,
+    bumpPulse: () => c.bumpPulse,
+    bonnetView,
+    // HUD readout: gear (0 = reverse), rpm against this car's own idle/max/redline.
+    gear: () => c.gear,
+    rpm: () => c.rpm,
+    idleRpm: () => c.kind.idleRpm,
+    maxRpm: () => c.kind.maxRpm,
+    redlineRpm: () => c.kind.shiftUpRpm,
+    shifting: () => c.shift > 0,
     // The driven car and the ones the player left, for traffic and pedestrians.
     bodies: (): Pose[] => [
-      ...(spot ? [{ x: c.x, z: c.z, yaw: c.yaw, speed: c.speed }] : []),
+      ...(spot ? [{ x: c.x, z: c.z, yaw: c.yaw, speed: c.vx }] : []),
       ...moved.map((s) => ({ x: s.p[0], z: s.p[1], yaw: s.yaw, speed: 0 })),
     ],
   }

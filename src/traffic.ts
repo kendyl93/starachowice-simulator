@@ -16,6 +16,7 @@ import {
   type Point,
 } from './geo'
 import lines from './lines.json'
+import type { VehicleType } from './vehicle'
 
 export type Model = (g: T.Object3D, c: number) => void
 // The parked hatchback, shared with the static rows. Paint parts use colour c.
@@ -204,10 +205,16 @@ const MAX = 22,
   DWELL = 9,
   BUS_KINDS = 2
 // Car body shapes AI traffic and the parked rows pick from, each with its own collision size and
-// handling. `top`/`pull`/`lock`/`grip` drive the player's own car (src/car.ts); `limitMult`/`accel`
-// shape how an AI car of this kind paces itself against the road's signed limit.
+// handling. `top`/`pull`/`lock`/`grip` drive AI traffic's own kinematic movement (unchanged by
+// D2); `limitMult`/`accel` shape how an AI car of this kind paces itself against the road's
+// signed limit. `type` picks the sim-lite physics the player's own car (src/car.ts) uses when it
+// drives this model — until J1 brings the 5 new glTF models, each current model stands in for
+// its nearest v2 type: city car to city car, sedan to estate, pickup to SUV, sports car to
+// hatchback. No current model maps to the delivery van; its parameters exist in src/vehicle.ts
+// ready for when J1 adds it.
 export const carKinds: {
   model: Model
+  type: VehicleType
   len: number
   wid: number
   top: number
@@ -219,6 +226,7 @@ export const carKinds: {
 }[] = [
   {
     model: sedan,
+    type: 'estate',
     len: HALF_L,
     wid: HALF_W,
     top: 29,
@@ -230,6 +238,7 @@ export const carKinds: {
   },
   {
     model: pickup,
+    type: 'suv',
     len: 2.6,
     wid: 1.0,
     top: 24,
@@ -241,6 +250,7 @@ export const carKinds: {
   },
   {
     model: cityCar,
+    type: 'cityCar',
     len: 1.75,
     wid: 0.85,
     top: 23,
@@ -252,6 +262,7 @@ export const carKinds: {
   },
   {
     model: sportsCar,
+    type: 'hatchback',
     len: 2.3,
     wid: 0.98,
     top: 41,
