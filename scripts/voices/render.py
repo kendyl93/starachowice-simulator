@@ -2,7 +2,7 @@
 #
 #   python3.12 -m venv .venv-voices
 #   .venv-voices/bin/pip install chatterbox-tts mlx-whisper pyarrow==14.0.2 "setuptools<81"
-#   .venv-voices/bin/python scripts/voices/render.py [--shard 0/2] [--voice 8]
+#   .venv-voices/bin/python scripts/voices/render.py [--shard 0/2] [--voice 8] [--seed 1]
 #
 # Each voice clones a public-domain LibriVox reader from Multilingual
 # LibriSpeech (CC BY 4.0). Only missing clips are rendered; Whisper listens to
@@ -32,8 +32,10 @@ CAST = [
 ]
 SHARED_VOICES = range(8)
 WET = {8}
+# Whole lines too short for the model to say cleanly on their own.
+WHOLE = {'Ej!': 'Eeej!'}
 # Spoken the way a local would say it; the clip still keys on the written line.
-SAY = {'TST': 'te es te', 'MAN': 'Man', 'GPS': 'gie pe es', 'Heroes': 'Hirołs', 'Jebus Cross': 'Dżebus Kros', 'Galaktyka 2': 'Galaktyka dwa', 'combo': 'kombo'}
+SAY = {'TST': 'te es te', 'MAN': 'Man', 'GPS': 'gie pe es', 'Heroes': 'Hirołs', 'Jebus Cross': 'Dżebus Kros', 'Galaktyka 2': 'Galaktyka dwa', 'combo': 'kombo', 'HotA': 'Hota'}
 
 
 def fnv(text):
@@ -44,6 +46,7 @@ def fnv(text):
 
 
 def spoken(text, voice=0):
+    text = WHOLE.get(text, text)
     for k, v in SAY.items():
         text = text.replace(k, v)
     return lisp(text) if voice in WET else text
@@ -127,6 +130,7 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument('--shard', default='0/1')
     ap.add_argument('--voice', type=int, help='only this voice')
+    ap.add_argument('--seed', type=int, default=0, help='another set of takes, for re-rendering a bad clip')
     args = ap.parse_args()
     k, n = map(int, args.shard.split('/'))
     todo = jobs()
@@ -150,7 +154,7 @@ def main():
         emphatic = text.rstrip().endswith('!') and len(text) < 40
         best = None
         for attempt in range(4):
-            torch.manual_seed(7 + attempt * 101)
+            torch.manual_seed(7 + attempt * 101 + args.seed * 1000)
             wav = model.generate(spoken(text, voice), language_id='pl', audio_prompt_path=refs[voice],
                                  exaggeration=min(0.9, CAST[voice][3] + (0.15 if emphatic else 0)),
                                  cfg_weight=0.4 if voice in WET else 0.5)

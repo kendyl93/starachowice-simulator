@@ -17,7 +17,7 @@ macOS on Apple Silicon. Needs node, ffmpeg and python3.12.
 4. Faster: run `--shard 0/2` and `--shard 1/2` in parallel. Sharded and `--voice N` runs skip the cleanup; a plain run afterwards does it.
 5. About 2 clips a minute. A shared line is rendered in all 8 resident voices: one new shared line = 8 clips.
 6. Lines printed with `CHECK: heard "…"`: Whisper heard something else. Listen; numbers and English words are often false alarms.
-7. Redo a clip: delete `src/voices/<voice>-<hash>.mp3`, render again.
+7. Redo a clip: delete `src/voices/<voice>-<hash>.mp3`, render again with `--seed 1` (2, 3…): the same seed gives the same take. Lines too short to say cleanly (like "Ej!") can get a spoken form in `WHOLE`.
 8. Commit `src/voices/*.mp3`, then `node scripts/offline.mjs` and commit `Lubianka.html`.
 
 ## New voice or a resident's voice changed
