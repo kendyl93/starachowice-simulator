@@ -885,7 +885,12 @@ async function init() {
     dashWasDriving = driving
     if (!driving) return
 
-    const kmh = Math.round(Math.abs(speed) * 3.6)
+    // The physics substeps leave vx with a little real frame-to-frame noise (well under 1 km/h),
+    // which is invisible on the car but flickers the last digit here every time it crosses a
+    // rounding boundary. A small deadband against the last *displayed* value absorbs that noise
+    // without adding any lag a driver would notice on a genuine speed change.
+    const kmhRaw = Math.abs(speed) * 3.6
+    const kmh = dashLastKmh >= 0 && Math.abs(kmhRaw - dashLastKmh) < 0.6 ? dashLastKmh : Math.round(kmhRaw)
     const gear = car.gear()
     const gearLabel = gear === 0 ? 'R' : Math.abs(speed) < 0.3 ? 'N' : String(gear)
     const accel = frameDt > 0 ? (speed - dashLastSpeedMs) / frameDt : 0

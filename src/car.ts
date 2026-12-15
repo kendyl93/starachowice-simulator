@@ -2,7 +2,13 @@ import * as T from 'three'
 import { box } from './art'
 import { rig as mergeRigid } from './actors'
 import type { gameAudio } from './audio'
-import { headlightMaterial, HEADLIGHT_DIM, paintMaterial, taillightMaterial, TAILLIGHT_BRAKE } from './carMaterials'
+import {
+  headlightMaterial,
+  HEADLIGHT_DIM,
+  paintMaterial,
+  taillightMaterial,
+  TAILLIGHT_BRAKE,
+} from './carMaterials'
 import { carAsset } from './carModels'
 import { block, canMove, elevation, offset, unobstruct, woodenDeck, type Path, type Point } from './geo'
 import type { Assists } from './input'
@@ -36,9 +42,19 @@ export function parkCar(p: Point, yaw: number, color: number, body: Body = 'esta
 // Collision outline at the kerb-check radius of solid(): corners, ends and both sides, sized per
 // type so e.g. the van's is visibly longer and wider.
 const outlineFor = (wid: number, len: number): Point[] => [
-  ...[-wid * 0.67, 0, wid * 0.67].flatMap((x) => [[x, len * 0.84], [x, -len * 0.84]] as Point[]),
+  ...[-wid * 0.67, 0, wid * 0.67].flatMap(
+    (x) =>
+      [
+        [x, len * 0.84],
+        [x, -len * 0.84],
+      ] as Point[],
+  ),
   ...[-len * 0.5, -len * 0.17, len * 0.17, len * 0.5].flatMap(
-    (z) => [[-wid, z], [wid, z]] as Point[],
+    (z) =>
+      [
+        [-wid, z],
+        [wid, z],
+      ] as Point[],
   ),
 ]
 const OUTLINES: Record<VehicleType, Point[]> = {
@@ -185,7 +201,8 @@ function rig(scene: T.Scene, body: Body, color: number) {
   } else {
     body(g, color)
     for (const m of [...g.children]) {
-      if (!(m instanceof T.Mesh) || !(m.geometry instanceof T.CylinderGeometry) || m.position.y > 0.6) continue
+      if (!(m instanceof T.Mesh) || !(m.geometry instanceof T.CylinderGeometry) || m.position.y > 0.6)
+        continue
       const key = `${Math.sign(m.position.x)},${Math.sign(m.position.z)}`
       let w = wheels.find((w) => `${w.side},${w.front ? -1 : 1}` === key)
       if (!w) {
@@ -319,32 +336,12 @@ export function cars(
   // Reused every frame so the audio update allocates nothing (src/vehicle.ts's own discipline).
   const dyn: DriveSound = { type: 'cityCar', slip: 0, braking: 0, shift: 0 }
 
-  // How hard the tyres are sliding right now: src/vehicle.ts's own slip-ratio/slip-angle formula,
-  // replayed once a frame (not once a substep — plenty for sound) so squeal doesn't need
-  // vehicle.ts to expose a dedicated field.
+  // How hard the tyres are sliding right now: this model has no per-wheel slip, just the body's
+  // own slip angle (how far the direction of travel has trailed the nose) — normalized against a
+  // fixed peak so the squeal threshold in carSound.ts still means roughly what it used to.
+  const SLIP_ANGLE_PEAK = 0.15 // rad
   function wheelSlip() {
-    const { wheelbase, cgToFront, track, wheelRadius, slipRatioPeak, slipAnglePeak } = c.kind
-    const front = cgToFront,
-      rear = wheelbase - cgToFront,
-      half = track / 2
-    let worst = 0
-    for (let i = 0; i < 4; i++) {
-      const isFront = i < 2,
-        wx = isFront ? front : -rear,
-        wy = (i % 2 ? 1 : -1) * half
-      const vxi = c.vx - c.yawRate * wy,
-        vyi = c.vy + c.yawRate * wx
-      const delta = isFront ? c.steer : 0
-      const vLong = vxi * Math.cos(delta) + vyi * Math.sin(delta)
-      const vLat = -vxi * Math.sin(delta) + vyi * Math.cos(delta)
-      const vDen = Math.max(Math.abs(vLong), 1)
-      worst = Math.max(
-        worst,
-        Math.abs((c.wheelSpin[i] * wheelRadius - vLong) / vDen) / slipRatioPeak,
-        Math.abs(Math.atan2(vLat, vDen)) / slipAnglePeak,
-      )
-    }
-    return worst
+    return Math.abs(Math.atan2(c.vy, Math.max(0.1, Math.abs(c.vx)))) / SLIP_ANGLE_PEAK
   }
 
   // The nearest parked car within a step or two of the player.
