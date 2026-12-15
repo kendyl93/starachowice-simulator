@@ -380,6 +380,15 @@ kbd {
 #text {
   white-space: pre-line;
 }
+#assist-toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 18px;
+  font:
+    600 18px Barlow,
+    sans-serif;
+}
 #actions {
   margin-top: 26px;
   display: flex;
