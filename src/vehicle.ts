@@ -14,6 +14,9 @@ const V_FLOOR = 1
 // Rear slip ratio the handbrake targets: past any tyre's peak (so it slides) but short of a dead
 // lock (so some grip stays in reserve) — see substep()'s handbrake branch.
 const HANDBRAKE_SLIP_TARGET = 0.55
+// Body slip (rad) at which the front steering lock has widened all the way to full lock — see
+// substep()'s slideBoost.
+const SLIDE_FULL_LOCK_ANGLE = 0.6
 // How much of the rear's usual cornering force survives while the handbrake is held — the actual
 // slide-inducing cut; the slip-ratio targeting above only keeps the braking progressive.
 const HANDBRAKE_REAR_LATERAL_GRIP = 0.55
@@ -36,19 +39,6 @@ const HANDBRAKE_ESC_EASE = 0.5
 // countersteer, even with the assist on (it's still within HANDBRAKE_ESC_EASE above), so the slide
 // kept building through exactly the window a real driver spends recovering it.
 const HANDBRAKE_YAW_DAMPING_DECAY = 0.8
-// Body slip at which an active countersteer gets full mechanical lock rather than the grip-limited
-// angle (see substep()'s `lock` blend) — past this, the car is sliding rather than cornering, and
-// a driver countersteering out of it needs all the lock available, not the angle sized for a clean
-// turn at this speed.
-const SLIDE_FULL_LOCK_ANGLE = 0.55 // rad, ~31°
-// How fast the digital steer key's smoothed value (steerInput) snaps toward a countersteer
-// reversal, vs. the ordinary turn-in/self-centre rates below. The front tyres themselves can
-// cancel a handbrake-turn's yaw rate in a few tenths of a second once given full lock (worked out
-// from this file's own mass/yawInertia/tyreGrip — nowhere near the ~2.5s a slide was taking to
-// recover) — the measured bottleneck was the input smoothing meant for ordinary turn-in treating a
-// countersteer reversal the same as winding up a fresh turn from centre, costing ~0.44s before full
-// opposite lock was even requested. A real countersteer is a snap correction, not a wind-up.
-const STEER_URGENT_RATE = 10
 
 export type TorquePoint = readonly [rpm: number, newtonMetres: number]
 
@@ -196,39 +186,24 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   const throttle = opposing ? 0 : input.gas
   s.brake = brakeFrac
 
-  // Steering: smooth the digital key itself first — wind up over a few frames, self-centre
-  // faster once released — so a tap reads as analogue input, the way an actual steering wheel
-  // would, before it ever reaches the tyres (Slow Roads does the same: its own settings separate
-  // "steer sensitivity" from a faster "re-center sensitivity").
+  // Steering: smooth the digital key itself first — wind up and self-centre at the same brisk
+  // rate, so a tap reads as a quick, direct input rather than a loose, floaty one (arcade handling,
+  // not a simulated steering wheel's inertia).
   const speed = Math.abs(s.vx)
   const bodySlip = Math.atan2(s.vy, Math.max(2, Math.abs(s.vx)))
-  // True countersteer: the driver steering against an active slide, not reinforcing it and not just
-  // an ordinary corner. Gates both how fast the input itself responds (right below) and how much
-  // steering lock a slide recovery gets (further down) — in both cases only when opposing the
-  // slide, never when steering the same way as it (which would strengthen the slide's own turn-in
-  // instead of catching it).
-  const counteringSlide =
-    input.steer !== 0 && Math.sign(input.steer) !== Math.sign(bodySlip) && Math.abs(bodySlip) > 0.05
-  const steerRampRate = counteringSlide ? STEER_URGENT_RATE : input.steer === 0 ? 7 : 4.5
+  const steerRampRate = 8
   s.steerInput += Math.max(-steerRampRate * dt, Math.min(steerRampRate * dt, input.steer - s.steerInput))
 
-  // Full stick asks for the geometric angle that turns the grip-limited radius at this speed
-  // (wheelbase / radius, with radius = v²/(μg)) plus the front tyre's own peak slip angle, clamped
-  // to the parking-lock angle. Unlike a lock that narrows with speed, this keeps the car turning
-  // at speed instead of running nearly straight — the bug the parent thread diagnosed.
+  // Lock targets the angle that puts the front tyre right at its own peak slip angle for a
+  // sustained turn at this speed — turning the wheel past this doesn't add grip, it overshoots
+  // the tyre's peak and gives back lateral force instead. Once the car is already sliding, though,
+  // that grip-optimal angle is too narrow to catch it — so it widens smoothly toward full lock as
+  // body slip grows, not gated on steer direction (any sign of steer gets the same extra authority
+  // once a slide is actually happening, not just a countersteer reversal).
   const vSq = Math.max(speed * speed, 4)
-  const gripAngle = (p.wheelbase * p.tyreGrip * G) / vSq + p.slipAnglePeak
-  const gripLock = Math.min(p.steerLockMax, gripAngle)
-  // That grip-limited angle assumes an ordinary, non-sliding corner at the current speed — it's
-  // not the angle a driver needs to catch a slide, where the point of countersteer is to redirect
-  // the front tyres' own slip angle, not to track a grip-limited radius. Without this, a handbrake
-  // slide was uncatchable: the lock clamped the only input that could arrest it. Blend all the way
-  // to the full parking lock as the slide gets more extreme — safe here specifically because it's
-  // gated to true countersteer only (never while reinforcing the slide), unlike an earlier attempt
-  // that blended to full lock regardless of direction and ended up shrinking the handbrake turn's
-  // own rotation and nearly stalling a high-speed recovery sideways.
-  const slideBlend = counteringSlide ? Math.min(1, Math.abs(bodySlip) / SLIDE_FULL_LOCK_ANGLE) : 0
-  const lock = counteringSlide ? gripLock + slideBlend * (p.steerLockMax - gripLock) : gripLock
+  const gripLock = Math.min(p.steerLockMax, (p.wheelbase * p.tyreGrip * G) / vSq + p.slipAnglePeak)
+  const slideBoost = Math.min(1, Math.abs(bodySlip) / SLIDE_FULL_LOCK_ANGLE)
+  const lock = gripLock + slideBoost * (p.steerLockMax - gripLock)
   const rate = 6 + 10 / (1 + (speed * speed) / 80)
   const targetSteer = -s.steerInput * lock
   s.steer += Math.max(-rate * dt, Math.min(rate * dt, targetSteer - s.steer))
@@ -335,7 +310,17 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
     const spinForPeakUp = (vLong + p.slipRatioPeak * vDen) / p.wheelRadius
     const spinForPeakDown = (vLong - p.slipRatioPeak * vDen) / p.wheelRadius
     const spinSign = Math.sign(s.wheelSpin[i]) || Math.sign(vLong) || 1
-    const budget = (target: number) => ((target - s.wheelSpin[i]) * p.wheelInertia) / dt
+    // Below walking pace, vDen is pinned at V_FLOOR (the slip-ratio denominator can't shrink any
+    // further), so a target slip ratio barely moves even as wheelSpin swings — placing wheelSpin
+    // there in exactly one substep then overshoots, and the tyre's own reaction force (fxTyre,
+    // itself a function of the very slip being solved for) swings right back, flipping torque
+    // between 0 and full every substep instead of converging. Softening the approach to several
+    // substeps there (both here and in the handbrake's own slide targeting below) removes that
+    // chatter — and with it, the brake pedal and handbrake actually working at exactly the speeds
+    // where parking, reversing out of a spot and three-point turns live — without changing
+    // anything about how ABS/the slide target behaves at real speed.
+    const tau = speed > 2 ? dt : dt * 8
+    const budget = (target: number) => ((target - s.wheelSpin[i]) * p.wheelInertia) / tau
 
     let brakeTorque = w.front ? brakeFrac * p.brakeTorqueFront : brakeFrac * p.brakeTorqueRear
     if (input.handbrake && !w.front) {
@@ -358,17 +343,7 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
     }
     const absGoverned = brakeTorque > 0 && !(input.handbrake && !w.front)
     if (absGoverned) {
-      // Below walking pace, vDen is pinned at V_FLOOR (the slip-ratio denominator can't shrink any
-      // further), so the peak-slip target barely moves even as wheelSpin swings — placing wheelSpin
-      // there in exactly one substep then overshoots, and the tyre's own reaction force (fxTyre,
-      // itself a function of the very slip this is solving for) swings with it, flipping brakeTorque
-      // between 0 and the pedal's full request every substep instead of converging. Softening the
-      // target to a several-substep approach there removes that chatter — and with it, the brake
-      // pedal actually working again at exactly the speeds where parking, reversing out of a spot
-      // and three-point turns live — without changing anything about how ABS governs at real speed.
-      const absTau = speed > 2 ? dt : dt * 8
-      const needed =
-        (-fxTyre * p.wheelRadius - ((spinForPeakDown - s.wheelSpin[i]) * p.wheelInertia) / absTau) * spinSign
+      const needed = (-fxTyre * p.wheelRadius - budget(spinForPeakDown)) * spinSign
       brakeTorque = Math.min(brakeTorque, Math.max(0, needed))
     }
 
