@@ -16,7 +16,8 @@
     "@fontsource/barlow-condensed": "^5.2.0",
     "@fontsource/pirata-one": "^5.3.1",
     "@fontsource/teko": "^5.3.1",
-    "three": "^0.187.0"
+    "three": "^0.187.0",
+    "three-mesh-bvh": "^0.10.1"
   },
   "devDependencies": {
     "@types/three": "^0.187.0",

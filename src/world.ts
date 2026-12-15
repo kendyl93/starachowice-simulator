@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { batch, box, cream, dark, group, pick, rod, sign, surface } from './art'
+import { batch, bevel, box, cream, dark, group, pick, rod, sign, surface } from './art'
 import { angle, distance, land, map, obstruct, offset, type Point, type Building } from './geo'
 import { atmosphere, ground, woods } from './environment'
 import { waterfront, yacht } from './waterfront'
@@ -11,7 +11,7 @@ import { parkingMaterial, roadMaterial, type RoadKind } from './surfaces'
 
 // One mesh per real surface (asphalt, cycle paths' pavers, narrow paths' concrete) rather than
 // one blended-by-vertex-colour mesh, so each bucket can carry its own PBR material.
-function roads(g: T.Group) {
+function roads(g: T.Group, clutter: T.Group) {
   const lanes: Record<RoadKind, number[]> = { asphalt: [], cycle: [], footpath: [] }
   const named = new Set<string>()
   for (const { p, width, name, cycle, kind } of map.roads) {
@@ -48,7 +48,7 @@ function roads(g: T.Group) {
         a[1] > -1400
       ) {
         const p = offset(a, yaw, width / 2 + 0.62, 0)
-        const post = group(g, p, yaw, land(p))
+        const post = group(clutter, p, yaw, land(p))
         rod(post, dark, 0, 1.34, 0, 0.052, 2.68)
         box(post, cream, 0, 2.45, 0, 2.46, 0.515, 0.094)
         sign(
@@ -105,14 +105,14 @@ function house(g: T.Group, building: Building) {
   const roof = group(g, center, yaw, base + h)
   if (!shed && w < 17 && d < 26) {
     for (const s of [-1, 1]) {
-      const slope = box(roof, c, s * w * 0.25, w * 0.124, 0, w * 0.59 + 0.31, 0.245, d + 0.65)
+      const slope = bevel(roof, c, s * w * 0.25, w * 0.124, 0, w * 0.59 + 0.31, 0.245, d + 0.65)
       slope.rotation.z = -s * 0.473
       slope.userData.surface = 'roofTile'
       const end = rod(roof, 0xbda486, 0, 0, s * d * 0.49, w * 0.5, 0.17, w * 0.25)
       end.rotation.x = Math.PI / 2
     }
     box(roof, 0x894c3c, 0.19 * w, w * 0.22, d * 0.23, 0.63, w * 0.32, 0.73)
-  } else box(roof, c, 0, 0, 0, w + 0.47, 0.49, d + 0.46).userData.surface = 'roofSheet'
+  } else bevel(roof, c, 0, 0, 0, w + 0.47, 0.49, d + 0.46).userData.surface = 'roofSheet'
   if (shed) return
   for (const { a, b, d } of edges) {
     const wall = group(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], angle(a, b), base)
@@ -138,6 +138,26 @@ function neighborhoods(scene: T.Scene, drawDistance: () => number) {
     if (!cells.has(key)) cells.set(key, { x: cx, z: cz, buildings: [] })
     cells.get(key)!.buildings.push(building)
   }
+  // `batch()` is not actually cheap to *start*: before its AO bake (which is
+  // genuinely spread across frames) it does one synchronous geometry-merge pass
+  // over the whole tile. Calling it inline, once per newly-in-range cell, meant
+  // several cells crossing the draw-distance threshold on the same frame (e.g.
+  // right after a teleport, or sprinting past a cell boundary) stacked their
+  // merge passes into a single frame — the review-round-3 benchrun's p99 spike.
+  // Queuing and draining one tile's `batch()` at a time, each on its own frame,
+  // keeps that cost to at most one tile per frame no matter how many stream in.
+  const pending: T.Group[] = []
+  let draining = false
+  function drainQueue() {
+    if (draining) return
+    const tile = pending.shift()
+    if (!tile) return
+    draining = true
+    void batch(tile).then(() => {
+      draining = false
+      requestAnimationFrame(drainQueue)
+    })
+  }
   return (camera: T.Camera) => {
     const range = drawDistance()
     for (const cell of cells.values()) {
@@ -145,11 +165,15 @@ function neighborhoods(scene: T.Scene, drawDistance: () => number) {
       if (d < range && !cell.model) {
         const tile = group(scene)
         for (const building of cell.buildings) if (!estateBuilding(tile, building)) house(tile, building)
-        batch(tile)
+        // Geometry shows immediately; batch() (merge + the vertex-AO bake) is queued
+        // and runs one tile at a time, so streaming in several cells at once never
+        // costs more than one tile's merge in a single frame.
+        pending.push(tile)
         cell.model = tile
       }
       if (cell.model) cell.model.visible = d < range
     }
+    drainQueue()
   }
 }
 function parkedCars() {
@@ -167,18 +191,27 @@ function parkedCars() {
   }
 }
 
-export function world(scene: T.Scene, drawDistance: () => number) {
+export async function world(scene: T.Scene, drawDistance: () => number) {
   const updateSky = atmosphere(scene)
   const staticWorld = group(scene)
   ground(staticWorld)
-  roads(staticWorld)
+  // Signs, bus stops, benches and playground gear: too small and numerous to
+  // justify their own shadow-casting cost, so they're batched apart from
+  // buildings/trees and have castShadow stripped below. They still receive
+  // shadows cast onto them from above.
+  const clutter = group(staticWorld)
+  roads(staticWorld, clutter)
   const updateTown = neighborhoods(scene, drawDistance)
   parkedCars()
   waterfront(staticWorld)
   food(staticWorld)
-  streetFurniture(staticWorld)
+  streetFurniture(clutter)
   woods(staticWorld)
-  batch(staticWorld)
+  await batch(staticWorld)
+  await batch(clutter)
+  clutter.traverse((m) => {
+    if (m instanceof T.Mesh) m.castShadow = false
+  })
   const boats = [
     yacht(scene, [-169, 16], 1.64, 0x263c5b),
     yacht(scene, [-159, 15.1], 1.64, 0x893535),
