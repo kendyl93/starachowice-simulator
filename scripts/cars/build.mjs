@@ -114,13 +114,16 @@ function lousbergFixups(doc, { bodyNode, length, greenhouseEnd }) {
     at(0, 1.05, (greenhouseEnd - 0.55) / 2),
     extent(0.78, 0.22, greenhouseEnd / 2 + 0.3),
   )
+  // This rig's own wheel_fl/fr sit at +Z (matching the file's +Z-front convention), so the
+  // headlight belongs at +Z (front) and the taillight at -Z (rear) — the reverse of what the
+  // offsets below might suggest at a glance.
   for (const side of [-1, 1]) {
     addBox(
       doc,
       root,
       'headlight',
       headlight,
-      at(side * 0.62, 0.58, -length / 2 + 0.14),
+      at(side * 0.62, 0.58, length / 2 - 0.14),
       extent(0.18, 0.1, 0.03),
     )
     addBox(
@@ -128,7 +131,7 @@ function lousbergFixups(doc, { bodyNode, length, greenhouseEnd }) {
       root,
       'taillight',
       taillight,
-      at(side * 0.62, 0.6, length / 2 - 0.1),
+      at(side * 0.62, 0.6, -length / 2 + 0.1),
       extent(0.16, 0.14, 0.03),
     )
   }
