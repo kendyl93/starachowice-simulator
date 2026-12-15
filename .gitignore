@@ -6,3 +6,4 @@ dist/
 scripts/voices/.cache
 .venv-voices
 __pycache__/
+scripts/cars/sources/*.glb

@@ -3,6 +3,7 @@ import { character, scooter } from './actors'
 import { remoteCar, steering } from './car'
 import { offset, type Point } from './geo'
 import { cleanText, type Mode, type Wire } from './net'
+import type { VehicleType } from './vehicle'
 
 // Other players. Each one gets the hero's body in a jacket of their own, a scooter or a car body
 // depending on what they are doing, a name tag and, for a few seconds after they speak, a
@@ -15,6 +16,7 @@ const DELAY = 0.12,
   SNAP = 60 // m/s: faster than anyone can travel, so it was a teleport (map travel)
 const jackets = [0x2f6db5, 0xb5432f, 0xc79a2d, 0x7a3fa0, 0x2f9a8b, 0xd2708a, 0x5c7f2e, 0xe8e2cf]
 const modes: Mode[] = ['walk', 'scooter', 'car']
+const types: VehicleType[] = ['cityCar', 'hatchback', 'estate', 'suv', 'van']
 const above: Record<Mode, number> = { walk: 2, scooter: 2.2, car: 1.95 }
 const DPR = 2
 const NAME_FONT = '700 22px Teko, "Barlow Condensed", sans-serif',
@@ -30,6 +32,7 @@ type Sample = {
   mode: Mode
   airborne: boolean
   color: number
+  type: VehicleType
 }
 // A text sprite: a canvas drawn once, kept at a fixed size on screen whatever the distance.
 type Tag = { sprite: T.Sprite; w: number; h: number; dispose(): void }
@@ -186,7 +189,18 @@ export function remotes(scene: T.Scene) {
   const all = new Map<string, Remote>()
   let count = 0
   // Scratch result for at(); avoids a new object per player per frame.
-  const view: Sample = { vt: 0, t: 0, x: 0, y: 0, z: 0, yaw: 0, mode: 'walk', airborne: false, color: 0 }
+  const view: Sample = {
+    vt: 0,
+    t: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    mode: 'walk',
+    airborne: false,
+    color: 0,
+    type: 'estate',
+  }
 
   function at(r: Remote, due: number) {
     const s = r.samples,
@@ -207,6 +221,7 @@ export function remotes(scene: T.Scene) {
       mode: near.mode,
       airborne: near.airborne,
       color: b.color,
+      type: near.type,
     })
   }
 
@@ -254,7 +269,7 @@ export function remotes(scene: T.Scene) {
   return {
     // `who` is how the room knows them; called with the pose message of a known player.
     pose(who: { id: string; name: string }, m: Wire, now: number) {
-      const { x, y, z, yaw, t, mode, airborne, carColor } = m
+      const { x, y, z, yaw, t, mode, airborne, carColor, carType } = m
       if (!finite(x, 1e5) || !finite(z, 1e5) || !finite(y, 500) || !finite(yaw, 1e3) || !finite(t, 1e12))
         return
       if (!modes.includes(mode as Mode)) return
@@ -277,6 +292,7 @@ export function remotes(scene: T.Scene) {
         mode: mode as Mode,
         airborne: airborne === true,
         color: Number.isInteger(carColor) ? Math.min(0xffffff, Math.max(0, carColor as number)) : 0x497aa0,
+        type: types.includes(carType as VehicleType) ? (carType as VehicleType) : 'estate',
       })
       while (r.samples.length > 2 && r.samples[1].vt < now - DELAY - 0.5) r.samples.shift()
     },
@@ -348,8 +364,12 @@ export function remotes(scene: T.Scene) {
         r.ride.rotation.y = s.yaw
         r.tyres.forEach((m) => (m.visible = !s.airborne))
         if (s.mode === 'car') {
-          r.car ??= remoteCar(scene, s.color)
-          r.car.place([s.x, s.z], s.yaw, s.y, r.speed, steering(r.speed, r.turn), dt)
+          if (r.car && r.car.type !== s.type) {
+            r.car.remove()
+            r.car = undefined
+          }
+          r.car ??= remoteCar(scene, s.color, s.type)
+          r.car.place([s.x, s.z], s.yaw, s.y, r.speed, steering(r.speed, r.turn, s.type), dt)
         } else if (r.car) {
           r.car.remove()
           r.car = undefined

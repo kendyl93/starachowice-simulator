@@ -376,7 +376,7 @@ function estateCar(t: T.Object3D, c: number) {
   }
 }
 // Cycle through the estate wagon plus every body shape AI traffic and the generic parked rows use.
-const kinds = [estateCar, ...carKinds.map((k) => k.model)]
+const kinds = [estateCar, ...carKinds.map((k) => k.type)]
 function car(_: T.Group, p: Point, yaw: number, i: number) {
   parkCar(
     p,

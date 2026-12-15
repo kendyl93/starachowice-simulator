@@ -55,6 +55,7 @@ export type VehicleState = {
   gear: number // 0 = reverse, 1..gearRatios.length = forward
   rpm: number
   load: number // 0..1, how hard the engine is pulling right now — for engine sound
+  brake: number // 0..1, how hard the brakes are biting right now — for brake lights
   pitch: number
   pitchRate: number
   roll: number
@@ -84,6 +85,7 @@ export function createVehicleState(): VehicleState {
     gear: 1,
     rpm: 0,
     load: 0,
+    brake: 0,
     pitch: 0,
     pitchRate: 0,
     roll: 0,
@@ -150,6 +152,7 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   const opposing = input.gas !== 0 && Math.sign(input.gas) !== Math.sign(s.vx) && Math.abs(s.vx) > 0.3
   const brakeFrac = opposing ? Math.abs(input.gas) : 0
   const throttle = opposing ? 0 : input.gas
+  s.brake = brakeFrac
 
   // Steering: the lock narrows with speed and the rate is faster at parking speed.
   const speed = Math.abs(s.vx)
@@ -320,17 +323,18 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
 
 export type VehicleType = 'cityCar' | 'hatchback' | 'estate' | 'suv' | 'van'
 
-// Parameter sets for the five v2 car types (spec Q3). Until J1 brings the new glTF models,
-// src/traffic.ts maps each current model onto its nearest type.
+// Parameter sets for the five v2 car types (spec Q3). wheelbase/track are measured from each
+// type's glTF model (scripts/cars/build.mjs); cgToFront keeps each type's original front/rear
+// weight-distribution ratio scaled onto the real wheelbase.
 export const VEHICLE_TYPES: Record<VehicleType, VehicleParams> = {
   cityCar: {
     mass: 1050,
     yawInertia: 1450,
     wheelInertia: 1.0,
-    wheelbase: 2.45,
-    track: 1.46,
+    wheelbase: 2.291,
+    track: 1.511,
     cgHeight: 0.52,
-    cgToFront: 1.05,
+    cgToFront: 0.982,
     frontalArea: 2.1,
     dragCoeff: 0.32,
     rollingResistance: 0.012,
@@ -364,10 +368,10 @@ export const VEHICLE_TYPES: Record<VehicleType, VehicleParams> = {
     mass: 1250,
     yawInertia: 1800,
     wheelInertia: 1.15,
-    wheelbase: 2.63,
-    track: 1.54,
+    wheelbase: 2.613,
+    track: 1.834,
     cgHeight: 0.53,
-    cgToFront: 1.12,
+    cgToFront: 1.113,
     frontalArea: 2.2,
     dragCoeff: 0.3,
     rollingResistance: 0.012,
@@ -401,10 +405,10 @@ export const VEHICLE_TYPES: Record<VehicleType, VehicleParams> = {
     mass: 1400,
     yawInertia: 2200,
     wheelInertia: 1.3,
-    wheelbase: 2.74,
-    track: 1.56,
+    wheelbase: 2.406,
+    track: 1.688,
     cgHeight: 0.55,
-    cgToFront: 1.22,
+    cgToFront: 1.071,
     frontalArea: 2.35,
     dragCoeff: 0.29,
     rollingResistance: 0.012,
@@ -438,10 +442,10 @@ export const VEHICLE_TYPES: Record<VehicleType, VehicleParams> = {
     mass: 1480,
     yawInertia: 2500,
     wheelInertia: 1.5,
-    wheelbase: 2.68,
-    track: 1.58,
+    wheelbase: 2.685,
+    track: 1.605,
     cgHeight: 0.64,
-    cgToFront: 1.15,
+    cgToFront: 1.152,
     frontalArea: 2.6,
     dragCoeff: 0.36,
     rollingResistance: 0.013,
@@ -475,10 +479,10 @@ export const VEHICLE_TYPES: Record<VehicleType, VehicleParams> = {
     mass: 2200,
     yawInertia: 3600,
     wheelInertia: 2.0,
-    wheelbase: 3.3,
-    track: 1.78,
+    wheelbase: 3.122,
+    track: 2.129,
     cgHeight: 0.78,
-    cgToFront: 1.55,
+    cgToFront: 1.467,
     frontalArea: 3.6,
     dragCoeff: 0.36,
     rollingResistance: 0.014,
@@ -508,4 +512,14 @@ export const VEHICLE_TYPES: Record<VehicleType, VehicleParams> = {
       [4400, 150],
     ],
   },
+}
+
+// Half-length/half-width (collision outline, traffic gap checks) and full height (visual only),
+// measured from each type's glTF model (scripts/cars/build.mjs).
+export const CAR_SIZE: Record<VehicleType, { len: number; wid: number; height: number }> = {
+  cityCar: { len: 1.9, wid: 0.94, height: 1.315 },
+  hatchback: { len: 2.1, wid: 1.09, height: 1.921 },
+  estate: { len: 2.25, wid: 1.0, height: 1.769 },
+  suv: { len: 2.2, wid: 1.1, height: 1.597 },
+  van: { len: 2.6, wid: 1.46, height: 2.911 },
 }

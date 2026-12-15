@@ -1,65 +1,76 @@
 import * as T from 'three'
 import { box } from './art'
 import type { gameAudio } from './audio'
+import { headlightMaterial, HEADLIGHT_DIM, paintMaterial, taillightMaterial, TAILLIGHT_BRAKE } from './carMaterials'
+import { carAsset } from './carModels'
 import { block, canMove, elevation, offset, unobstruct, woodenDeck, type Path, type Point } from './geo'
 import type { Assists } from './input'
-import { carKinds, fleet, sedan, type Model, type Pose } from './traffic'
-import { createVehicleState, stepVehicle, VEHICLE_TYPES, type VehicleParams } from './vehicle'
+import { carFleet, fleet, type Model, type Pose } from './traffic'
+import { CAR_SIZE, createVehicleState, stepVehicle, VEHICLE_TYPES, type VehicleParams, type VehicleType } from './vehicle'
 
+// A parked car is either one of the five v2 types (a real glTF model) or a bespoke procedural
+// body (src/poludnie.ts's estateCar).
+export type Body = Model | VehicleType
 // Parked cars register here while the world is built; the player can drive any of them.
-type Spot = { p: Point; yaw: number; floor: number; color: number; model: Model; shape: Path; moved: boolean }
+type Spot = { p: Point; yaw: number; floor: number; color: number; body: Body; shape: Path; moved: boolean }
 const lot: Spot[] = []
-const HALF_W = 0.92,
-  HALF_L = 2.12
-export function parkCar(p: Point, yaw: number, color: number, model: Model = sedan) {
-  lot.push({ p, yaw, floor: elevation(p), color, model, shape: block(p, 1.84, 4.24, yaw), moved: false })
+// A bespoke body has no entry in CAR_SIZE/VEHICLE_TYPES; treat it as estate-sized, same as
+// before J1.
+const geometryOf = (body: Body) => {
+  const type = typeof body === 'string' ? body : 'estate'
+  return { ...CAR_SIZE[type], wheelbase: VEHICLE_TYPES[type].wheelbase, track: VEHICLE_TYPES[type].track }
+}
+export function parkCar(p: Point, yaw: number, color: number, body: Body = 'estate') {
+  lot.push({ p, yaw, floor: elevation(p), color, body, shape: block(p, 1.84, 4.24, yaw), moved: false })
 }
 
-// Body geometry for the settle() suspension sample and the collision outline: one generic shape
-// for every model, since the five v2 types don't have distinct meshes yet (J1). The sim-lite
-// physics itself (src/vehicle.ts) already uses each type's own wheelbase, track and mass.
-const WHEELBASE = 2.72,
-  TRACK = 1.71
-// Body outline at the kerb-check radius of solid(): corners, ends and both sides.
-const outline: Point[] = [
-  ...[-0.62, 0, 0.62].flatMap(
-    (x) =>
-      [
-        [x, 1.78],
-        [x, -1.78],
-      ] as Point[],
-  ),
-  ...[-1.07, -0.36, 0.36, 1.07].flatMap(
-    (z) =>
-      [
-        [-0.62, z],
-        [0.62, z],
-      ] as Point[],
+// Collision outline at the kerb-check radius of solid(): corners, ends and both sides, sized per
+// type so e.g. the van's is visibly longer and wider.
+const outlineFor = (wid: number, len: number): Point[] => [
+  ...[-wid * 0.67, 0, wid * 0.67].flatMap((x) => [[x, len * 0.84], [x, -len * 0.84]] as Point[]),
+  ...[-len * 0.5, -len * 0.17, len * 0.17, len * 0.5].flatMap(
+    (z) => [[-wid, z], [wid, z]] as Point[],
   ),
 ]
+const OUTLINES: Record<VehicleType, Point[]> = {
+  cityCar: outlineFor(CAR_SIZE.cityCar.wid, CAR_SIZE.cityCar.len),
+  hatchback: outlineFor(CAR_SIZE.hatchback.wid, CAR_SIZE.hatchback.len),
+  estate: outlineFor(CAR_SIZE.estate.wid, CAR_SIZE.estate.len),
+  suv: outlineFor(CAR_SIZE.suv.wid, CAR_SIZE.suv.len),
+  van: outlineFor(CAR_SIZE.van.wid, CAR_SIZE.van.len),
+}
 // Above this the car knocks people and the scooter flying; below it nudges them aside.
 export const KNOCK = 6 / 3.6
-// How far p is from the car body; zero inside.
-export function gap(c: { x: number; z: number; yaw: number }, [x, z]: Point) {
+// How far p is from the car body; zero inside. Half width/length default to a generic car's.
+export function gap(c: { x: number; z: number; yaw: number; len?: number; wid?: number }, [x, z]: Point) {
   const dx = x - c.x,
     dz = z - c.z,
     s = Math.sin(c.yaw),
     k = Math.cos(c.yaw)
   return Math.hypot(
-    Math.max(0, Math.abs(dx * k - dz * s) - HALF_W),
-    Math.max(0, Math.abs(dx * s + dz * k) - HALF_L),
+    Math.max(0, Math.abs(dx * k - dz * s) - (c.wid ?? CAR_SIZE.estate.wid)),
+    Math.max(0, Math.abs(dx * s + dz * k) - (c.len ?? CAR_SIZE.estate.len)),
   )
 }
 // y from the deck or ground under both axles; pitch and roll follow the slope.
-function settle(o: T.Object3D, [x, z]: Point, yaw: number, floor: number, pitch = 0, roll = 0) {
+function settle(
+  o: T.Object3D,
+  [x, z]: Point,
+  yaw: number,
+  floor: number,
+  wheelbase: number,
+  track: number,
+  pitch = 0,
+  roll = 0,
+) {
   const h = (right: number, forward: number) => elevation(offset([x, z], yaw, right, forward), floor)
-  const front = h(0, WHEELBASE / 2),
-    rear = h(0, -WHEELBASE / 2)
+  const front = h(0, wheelbase / 2),
+    rear = h(0, -wheelbase / 2)
   o.position.set(x, (front + rear) / 2 + 0.045, z)
   o.rotation.set(
-    Math.atan2(front - rear, WHEELBASE) + pitch,
+    Math.atan2(front - rear, wheelbase) + pitch,
     yaw,
-    Math.atan2(h(TRACK / 2, 0) - h(-TRACK / 2, 0), TRACK) + roll,
+    Math.atan2(h(track / 2, 0) - h(-track / 2, 0), track) + roll,
     'YXZ',
   )
 }
@@ -103,52 +114,110 @@ export function fly(f: Fling, p: Point, dt: number): Point {
   return p
 }
 
-// The model's wheel cylinders move onto steer and spin pivots; a pale bar shows them turning.
-function rig(scene: T.Scene, model: Model, color: number) {
+type Wheel = { steer: T.Group; spin: T.Group; front: boolean; side: number; outer: number }
+const WHEEL_NODES = ['wheel_fl', 'wheel_fr', 'wheel_rl', 'wheel_rr'] as const
+// Lifts a node out to its own steer/spin pivot pair, pivot at the node's own (world) position —
+// for a glTF wheel that's the hub, already centred by scripts/cars/build.mjs.
+function pivotOn(g: T.Group, node: T.Object3D): { steer: T.Group; spin: T.Group } {
+  const pos = new T.Vector3(),
+    quat = new T.Quaternion(),
+    scale = new T.Vector3()
+  node.getWorldPosition(pos)
+  node.getWorldQuaternion(quat)
+  node.getWorldScale(scale)
+  const steer = new T.Group(),
+    spin = new T.Group()
+  steer.position.copy(pos)
+  node.position.set(0, 0, 0)
+  node.quaternion.copy(quat)
+  node.scale.copy(scale)
+  spin.add(node)
+  steer.add(spin)
+  g.add(steer)
+  return { steer, spin }
+}
+// Builds a driveable body: a glTF car (named wheel nodes, live paint/headlight/taillight
+// materials) or a bespoke procedural one (wheel cylinders found by position, a pale bar to show
+// them turning, same as every v2 car used before J1's models landed).
+function rig(scene: T.Scene, body: Body, color: number) {
   const g = new T.Group()
-  model(g, color)
-  const wheels = new Map<
-    string,
-    { steer: T.Group; spin: T.Group; front: boolean; side: number; outer: number }
-  >()
-  for (const m of [...g.children]) {
-    if (!(m instanceof T.Mesh) || !(m.geometry instanceof T.CylinderGeometry) || m.position.y > 0.6) continue
-    const key = `${Math.sign(m.position.x)},${Math.sign(m.position.z)}`
-    if (!wheels.has(key)) {
-      const steer = new T.Group()
-      steer.position.copy(m.position)
-      steer.add(new T.Group())
-      g.add(steer)
-      wheels.set(key, {
+  const wheels: Wheel[] = []
+  let headlight: T.MeshStandardMaterial | undefined, taillight: T.MeshStandardMaterial | undefined
+  if (typeof body === 'string') {
+    const template = carAsset(body).lod0.clone(true)
+    template.updateMatrixWorld(true)
+    for (const name of WHEEL_NODES) {
+      const node = template.getObjectByName(name)
+      if (!node) continue
+      const { steer, spin } = pivotOn(g, node)
+      wheels.push({
         steer,
-        spin: steer.children[0] as T.Group,
-        front: m.position.z < 0,
-        side: Math.sign(m.position.x),
+        spin,
+        front: name === 'wheel_fl' || name === 'wheel_fr',
+        side: name.endsWith('fl') || name.endsWith('rl') ? -1 : 1,
         outer: 0,
       })
     }
-    const w = wheels.get(key)!
-    m.position.sub(w.steer.position)
-    w.outer = Math.max(w.outer, Math.abs(m.position.x) + m.scale.y / 2)
-    w.spin.add(m)
+    let tint: T.MeshPhysicalMaterial | undefined
+    template.traverse((m) => {
+      if (!(m instanceof T.Mesh)) return
+      if (m.material === paintMaterial) {
+        tint ??= Object.assign(paintMaterial.clone(), { color: new T.Color(color) })
+        m.material = tint
+      } else if ((m.material as T.Material).name === 'headlight') {
+        headlight ??= headlightMaterial(HEADLIGHT_DIM)
+        m.material = headlight
+      } else if ((m.material as T.Material).name === 'taillight') {
+        taillight ??= taillightMaterial()
+        m.material = taillight
+      }
+    })
+    g.add(template)
+  } else {
+    body(g, color)
+    for (const m of [...g.children]) {
+      if (!(m instanceof T.Mesh) || !(m.geometry instanceof T.CylinderGeometry) || m.position.y > 0.6) continue
+      const key = `${Math.sign(m.position.x)},${Math.sign(m.position.z)}`
+      let w = wheels.find((w) => `${w.side},${w.front ? -1 : 1}` === key)
+      if (!w) {
+        const steer = new T.Group()
+        steer.position.copy(m.position)
+        steer.add(new T.Group())
+        g.add(steer)
+        wheels.push(
+          (w = {
+            steer,
+            spin: steer.children[0] as T.Group,
+            front: m.position.z < 0,
+            side: Math.sign(m.position.x),
+            outer: 0,
+          }),
+        )
+      }
+      m.position.sub(w.steer.position)
+      w.outer = Math.max(w.outer, Math.abs(m.position.x) + m.scale.y / 2)
+      w.spin.add(m)
+    }
+    for (const w of wheels)
+      for (const [h, d] of [
+        [0.46, 0.07],
+        [0.07, 0.46],
+      ])
+        box(w.spin, 0xb9b3a5, w.side * (w.outer + 0.004), 0, 0, 0.01, h, d)
   }
-  for (const w of wheels.values())
-    for (const [h, d] of [
-      [0.46, 0.07],
-      [0.07, 0.46],
-    ])
-      box(w.spin, 0xb9b3a5, w.side * (w.outer + 0.004), 0, 0, 0.01, h, d)
   scene.add(g)
-  return { g, wheels: [...wheels.values()] }
+  return { g, wheels, headlight, taillight }
 }
 
-// A car somebody else is driving: the parked sedan's body and wheels, placed from what that
-// player sends. Wheels roll with the speed and turn with the steering.
-export function remoteCar(scene: T.Scene, color: number) {
-  const body = rig(scene, sedan, color)
+// A car somebody else is driving: the parked body and wheels, placed from what that player
+// sends. Wheels roll with the speed and turn with the steering.
+export function remoteCar(scene: T.Scene, color: number, type: VehicleType = 'estate') {
+  const p = VEHICLE_TYPES[type]
+  const body = rig(scene, type, color)
   return {
-    place(p: Point, yaw: number, floor: number, speed: number, steer: number, dt: number) {
-      settle(body.g, p, yaw, floor)
+    type,
+    place(p2: Point, yaw: number, floor: number, speed: number, steer: number, dt: number) {
+      settle(body.g, p2, yaw, floor, p.wheelbase, p.track)
       for (const w of body.wheels) {
         if (w.front) w.steer.rotation.y = steer
         w.spin.rotation.x -= (speed * dt) / 0.35
@@ -158,11 +227,15 @@ export function remoteCar(scene: T.Scene, color: number) {
     remove: () => scene.remove(body.g),
   }
 }
-// Steering angle that turns a car doing `speed` at `yawRate`, within the lock the player's car has.
-export const steering = (speed: number, yawRate: number) =>
+// Steering angle that turns a car doing `speed` at `yawRate`, within that type's own lock.
+export const steering = (speed: number, yawRate: number, type: VehicleType = 'estate') =>
   Math.abs(speed) < 0.8
     ? 0
-    : T.MathUtils.clamp(Math.atan((yawRate * WHEELBASE) / speed), -carKinds[0].lock, carKinds[0].lock)
+    : T.MathUtils.clamp(
+        Math.atan((yawRate * VEHICLE_TYPES[type].wheelbase) / speed),
+        -VEHICLE_TYPES[type].steerLockMax,
+        VEHICLE_TYPES[type].steerLockMax,
+      )
 
 export function cars(
   scene: T.Scene,
@@ -170,20 +243,21 @@ export function cars(
   rumble: (strength: number, ms: number) => void = () => {},
   assists: Assists = { stability: true },
 ) {
-  // Instance the parked rows per model and 96 m cell, so distant ones are culled.
+  // Instance the parked rows per body and 96 m cell, so distant ones are culled.
   const cells = new Map<string, Spot[]>(),
-    models: Model[] = []
+    bodies: Body[] = []
   for (const s of lot) {
-    if (!models.includes(s.model)) models.push(s.model)
-    const key = `${models.indexOf(s.model)}:${Math.floor(s.p[0] / 96)},${Math.floor(s.p[1] / 96)}`
+    if (!bodies.includes(s.body)) bodies.push(s.body)
+    const key = `${bodies.indexOf(s.body)}:${Math.floor(s.p[0] / 96)},${Math.floor(s.p[1] / 96)}`
     if (!cells.has(key)) cells.set(key, [])
     cells.get(key)!.push(s)
   }
   const slot = new Map<Spot, { mesh: readonly T.InstancedMesh[]; i: number }>()
   const pose = new T.Object3D()
   function place(s: Spot, show = true) {
-    const { mesh, i } = slot.get(s)!
-    settle(pose, s.p, s.yaw, s.floor)
+    const { mesh, i } = slot.get(s)!,
+      size = geometryOf(s.body)
+    settle(pose, s.p, s.yaw, s.floor, size.wheelbase, size.track)
     pose.scale.setScalar(show ? 1 : 0)
     pose.updateMatrix()
     for (const m of mesh) {
@@ -193,7 +267,9 @@ export function cars(
     }
   }
   for (const list of cells.values()) {
-    const mesh = fleet(scene, list[0].model, list.length, 0.94)
+    const kind = list[0].body
+    const mesh =
+      typeof kind === 'string' ? carFleet(scene, kind, list.length) : fleet(scene, kind, list.length, 0.94)
     // Bounds are computed per instance up to `count`, so set it before placing.
     for (const m of mesh) m.count = list.length
     list.forEach((s, i) => {
@@ -209,6 +285,7 @@ export function cars(
     z: 0,
     floor: 0,
     shift: 0,
+    type: 'cityCar' as VehicleType,
     kind: VEHICLE_TYPES.cityCar as VehicleParams,
     ...createVehicleState(),
   }
@@ -221,7 +298,8 @@ export function cars(
     for (const s of lot) {
       if (Math.abs(s.p[0] - p[0]) > 4 || Math.abs(s.p[1] - p[1]) > 4 || Math.abs(s.floor - floor) > 1.2)
         continue
-      const g = gap({ x: s.p[0], z: s.p[1], yaw: s.yaw }, p)
+      const size = geometryOf(s.body)
+      const g = gap({ x: s.p[0], z: s.p[1], yaw: s.yaw, len: size.len, wid: size.wid }, p)
       if (g < d) [best, d] = [s, g]
     }
     return best
@@ -231,11 +309,11 @@ export function cars(
     unobstruct(s.shape)
     place(s, false)
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
-    body = rig(scene, s.model, s.color)
-    const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
+    body = rig(scene, s.body, s.color)
+    const type = typeof s.body === 'string' ? s.body : 'estate'
     Object.assign(c, createVehicleState())
-    Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, floor: s.floor, shift: 0 })
-    c.kind = VEHICLE_TYPES[kind.type]
+    Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, floor: s.floor, shift: 0, type })
+    c.kind = VEHICLE_TYPES[type]
     c.rpm = c.kind.idleRpm
     drive(0, 0, 0, false)
   }
@@ -285,6 +363,7 @@ export function cars(
     c.shift = prevGear !== c.gear && prevGear && c.gear ? 0.22 : Math.max(0, c.shift - dt)
 
     // Sub-steps of at most 15 cm can't cross the 32 cm margin round any wall or car.
+    const outline = OUTLINES[c.type]
     const free = (p: Point, yaw: number) =>
       outline.every(([x, z]) => {
         const q = offset(p, yaw, x, -z)
@@ -338,12 +417,15 @@ export function cars(
       }
     }
 
-    settle(body.g, [c.x, c.z], c.yaw, c.floor, c.pitch, c.roll)
+    settle(body.g, [c.x, c.z], c.yaw, c.floor, c.kind.wheelbase, c.kind.track, c.pitch, c.roll)
     for (const w of body.wheels) {
       const spin = c.wheelSpin[(w.front ? 0 : 2) + (w.side > 0 ? 1 : 0)]
       if (w.front) w.steer.rotation.y = c.steer
       w.spin.rotation.x -= spin * dt
     }
+    // No day/night cycle exists yet to dim headlights at golden hour, so they hold a constant,
+    // modest level while driving; taillights brighten with how hard the brakes are biting.
+    if (body.taillight) body.taillight.emissiveIntensity = T.MathUtils.lerp(0.4, TAILLIGHT_BRAKE, c.brake)
 
     audio.car(c.rpm, c.shift ? c.load * 0.3 : c.load, Math.abs(c.vx))
     return dist
@@ -358,6 +440,7 @@ export function cars(
     at: (): Point => [c.x, c.z],
     floor: () => c.floor,
     color: () => spot?.color ?? 0,
+    type: () => (spot ? c.type : undefined),
     yaw: () => c.yaw,
     speed: () => c.vx,
     // HUD readout: gear (0 = reverse), rpm against this car's own idle/max/redline.
