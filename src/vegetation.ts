@@ -123,6 +123,16 @@ const manifest = treeManifest as Record<
   }
 >
 
+// ez-tree's exported "branches"/"leaves" nodes carry their own position/scale
+// (the trunk base offset and an overall size factor) rather than shipping
+// pre-baked into the geometry; grabbing `.geometry` alone silently drops that
+// transform; and instancing every tree at the node's own local scale instead.
+function bakedGeometry(scene: T.Object3D, name: string): T.BufferGeometry {
+  const node = scene.getObjectByName(name) as T.Mesh
+  node.updateWorldMatrix(true, false)
+  return node.geometry.clone().applyMatrix4(node.matrixWorld)
+}
+
 async function loadSpecies(loader: GLTFLoader, species: Species): Promise<SpeciesAssets> {
   const variants: Variant[] = []
   for (const v of manifest[species].variants) {
@@ -132,12 +142,9 @@ async function loadSpecies(loader: GLTFLoader, species: Species): Promise<Specie
       ),
     )
     variants.push({
-      branches: (full.scene.getObjectByName('branches') as T.Mesh).geometry,
-      leaves: (full.scene.getObjectByName('leaves') as T.Mesh).geometry,
-      mid: {
-        branches: (mid.scene.getObjectByName('branches') as T.Mesh).geometry,
-        leaves: (mid.scene.getObjectByName('leaves') as T.Mesh).geometry,
-      },
+      branches: bakedGeometry(full.scene, 'branches'),
+      leaves: bakedGeometry(full.scene, 'leaves'),
+      mid: { branches: bakedGeometry(mid.scene, 'branches'), leaves: bakedGeometry(mid.scene, 'leaves') },
       height: v.height,
       radius: v.radius,
     })
