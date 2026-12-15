@@ -140,6 +140,26 @@ function neighborhoods(scene: T.Scene, drawDistance: () => number) {
     if (!cells.has(key)) cells.set(key, { x: cx, z: cz, buildings: [] })
     cells.get(key)!.buildings.push(building)
   }
+  // `batch()` is not actually cheap to *start*: before its AO bake (which is
+  // genuinely spread across frames) it does one synchronous geometry-merge pass
+  // over the whole tile. Calling it inline, once per newly-in-range cell, meant
+  // several cells crossing the draw-distance threshold on the same frame (e.g.
+  // right after a teleport, or sprinting past a cell boundary) stacked their
+  // merge passes into a single frame — the review-round-3 benchrun's p99 spike.
+  // Queuing and draining one tile's `batch()` at a time, each on its own frame,
+  // keeps that cost to at most one tile per frame no matter how many stream in.
+  const pending: T.Group[] = []
+  let draining = false
+  function drainQueue() {
+    if (draining) return
+    const tile = pending.shift()
+    if (!tile) return
+    draining = true
+    void batch(tile).then(() => {
+      draining = false
+      requestAnimationFrame(drainQueue)
+    })
+  }
   return (camera: T.Camera) => {
     const range = drawDistance()
     for (const cell of cells.values()) {
@@ -147,14 +167,15 @@ function neighborhoods(scene: T.Scene, drawDistance: () => number) {
       if (d < range && !cell.model) {
         const tile = group(scene)
         for (const building of cell.buildings) if (!estateBuilding(tile, building)) house(tile, building)
-        // Geometry shows immediately; the vertex-AO bake (see art.ts/ao.ts) refines its
-        // colours a moment later, spread across frames, so a cell streaming in while
-        // driving never costs one long frame.
-        void batch(tile)
+        // Geometry shows immediately; batch() (merge + the vertex-AO bake) is queued
+        // and runs one tile at a time, so streaming in several cells at once never
+        // costs more than one tile's merge in a single frame.
+        pending.push(tile)
         cell.model = tile
       }
       if (cell.model) cell.model.visible = d < range
     }
+    drainQueue()
   }
 }
 function parkedCars() {

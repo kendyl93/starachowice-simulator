@@ -37,9 +37,13 @@ export const PRESETS: Record<Preset, PresetConfig> = {
     targetFrameMs: 16.6,
     shadowRadius: 70,
     shadowFar: 280,
-    gtao: true,
+    // GTAO was the dominant cost in the review-round-3 benchrun regression (a
+    // full-screen depth/normal AO pass every frame); bloom added a smaller but
+    // still real amount. Both are High/Ultra-only now — Medium keeps the free,
+    // load-time vertex-AO bake from ao.ts/art.ts as its only AO.
+    gtao: false,
     gtaoSamples: 8,
-    bloom: true,
+    bloom: false,
   },
   high: {
     pixelRatioCap: 2,
