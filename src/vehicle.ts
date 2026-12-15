@@ -11,6 +11,19 @@ const loads = [0, 0, 0, 0]
 // A substep's denominator floor, so slip ratio/angle stay finite at a standstill instead of
 // blowing up; the tyre curve still saturates at the friction limit regardless.
 const V_FLOOR = 1
+// Rear slip ratio the handbrake targets: past any tyre's peak (so it slides) but short of a dead
+// lock (so some grip stays in reserve) — see substep()'s handbrake branch.
+const HANDBRAKE_SLIP_TARGET = 0.55
+// How much of the rear's usual cornering force survives while the handbrake is held — the actual
+// slide-inducing cut; the slip-ratio targeting above only keeps the braking progressive.
+const HANDBRAKE_REAR_LATERAL_GRIP = 0.55
+// Extra yaw damping while the handbrake is held, on top of the tyres' own restoring moment, so a
+// slide settles at an angle instead of the yaw rate running away — see substep()'s tail.
+const HANDBRAKE_YAW_DAMPING = 1.0
+// Extra yaw damping the stability assist applies once body slip has grown past the small excess
+// it already tolerates (see substep()'s `slipExcess`) — ramped in by slip, not a step, so it
+// doesn't fight ordinary cornering, only an actual slide.
+const STABILITY_YAW_DAMPING = 4
 
 export type TorquePoint = readonly [rpm: number, newtonMetres: number]
 
@@ -51,6 +64,7 @@ export type VehicleState = {
   yawRate: number // rad/s
   yaw: number // rad
   steer: number // current front tyre angle, eased toward the target each substep
+  steerInput: number // -1..1, the digital steer key ramped and self-centred to feel analogue
   wheelSpin: [number, number, number, number] // FL, FR, RL, RR angular velocity, rad/s
   gear: number // 0 = reverse, 1..gearRatios.length = forward
   rpm: number
@@ -81,6 +95,7 @@ export function createVehicleState(): VehicleState {
     yawRate: 0,
     yaw: 0,
     steer: 0,
+    steerInput: 0,
     wheelSpin: [0, 0, 0, 0],
     gear: 1,
     rpm: 0,
@@ -154,11 +169,23 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   const throttle = opposing ? 0 : input.gas
   s.brake = brakeFrac
 
-  // Steering: the lock narrows with speed and the rate is faster at parking speed.
+  // Steering: smooth the digital key itself first — wind up over a few frames, self-centre
+  // faster once released — so a tap reads as analogue input, the way an actual steering wheel
+  // would, before it ever reaches the tyres (Slow Roads does the same: its own settings separate
+  // "steer sensitivity" from a faster "re-center sensitivity").
   const speed = Math.abs(s.vx)
-  const lock = p.steerLockMax / (1 + (speed * speed) / 60)
-  const rate = 2.4 + 5 / (1 + (speed * speed) / 50)
-  const targetSteer = -input.steer * lock
+  const steerRampRate = input.steer === 0 ? 7 : 4.5
+  s.steerInput += Math.max(-steerRampRate * dt, Math.min(steerRampRate * dt, input.steer - s.steerInput))
+
+  // Full stick asks for the geometric angle that turns the grip-limited radius at this speed
+  // (wheelbase / radius, with radius = v²/(μg)) plus the front tyre's own peak slip angle, clamped
+  // to the parking-lock angle. Unlike a lock that narrows with speed, this keeps the car turning
+  // at speed instead of running nearly straight — the bug the parent thread diagnosed.
+  const vSq = Math.max(speed * speed, 4)
+  const gripAngle = (p.wheelbase * p.tyreGrip * G) / vSq + p.slipAnglePeak
+  const lock = Math.min(p.steerLockMax, gripAngle)
+  const rate = 6 + 10 / (1 + (speed * speed) / 80)
+  const targetSteer = -s.steerInput * lock
   s.steer += Math.max(-rate * dt, Math.min(rate * dt, targetSteer - s.steer))
 
   // Gear selection: reverse only once nearly stopped, else a plain automatic on engine rpm.
@@ -244,6 +271,12 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
       fxTyre *= avail / mag
       fyTyre *= avail / mag
     }
+    // A locked-ish rear tyre bites noticeably less sideways than a free-rolling one even short of
+    // full lock (its slip ratio has already eaten part of the contact patch), which the combined-
+    // slip clip above barely reflects at a moderate slip ratio — so the rear would otherwise just
+    // corner harder under the handbrake instead of sliding. This direct cut is what actually lets
+    // the back end step out.
+    if (input.handbrake && !w.front) fyTyre *= HANDBRAKE_REAR_LATERAL_GRIP
 
     // ABS and traction control each solve for the torque that would land the wheel exactly on
     // the peak-slip boundary by the end of this substep (given this substep's own tyre force),
@@ -255,7 +288,17 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
     const budget = (target: number) => ((target - s.wheelSpin[i]) * p.wheelInertia) / dt
 
     let brakeTorque = w.front ? brakeFrac * p.brakeTorqueFront : brakeFrac * p.brakeTorqueRear
-    if (input.handbrake && !w.front) brakeTorque += p.handbrakeTorqueRear
+    if (input.handbrake && !w.front) {
+      // Progressive rear slide: aim for a slip ratio well past the tyre's peak — deep into the
+      // slide, but short of a dead lock — using the same torque-budget trick as ABS below, just
+      // aimed at a deeper target. A flat full-lock torque (the old behaviour) saturates the tyre's
+      // friction circle on longitudinal slip alone, so the rear's lateral grip collapses the
+      // instant the key is pressed; targeting a slip short of full lock keeps a little grip in
+      // reserve so the slide steps out instead of snapping sideways.
+      const spinForSlide = (vLong - HANDBRAKE_SLIP_TARGET * vDen) / p.wheelRadius
+      const needed = (-fxTyre * p.wheelRadius - budget(spinForSlide)) * spinSign
+      brakeTorque = Math.max(brakeTorque, Math.min(p.handbrakeTorqueRear, Math.max(0, needed)))
+    }
     // Stability: brake the front wheel on the slide's outside, same as the pedal's own brake,
     // so it's governed by ABS too and never locks that wheel outright.
     if (w.front && slipExcess > 0 && speed > 3) {
@@ -293,6 +336,18 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
     fy += fyBody
     mz += w.x * fyBody - w.y * fxBody
   }
+  // A handbrake slide's rear tyres are already past peak slip, so they give the chassis little of
+  // the restoring moment a gripped tyre normally provides; without make-up damping here, the yaw
+  // rate runs away into an uncatchable spin instead of settling at a holdable slide angle.
+  if (input.handbrake) mz -= HANDBRAKE_YAW_DAMPING * p.yawInertia * s.yawRate
+  // Stability assist: once a slide is big enough to be past the tyres' own peak slip angle, a
+  // gripped tyre's own restoring moment falls off too (same slipCurve, same shape, every wheel),
+  // which is realistic but leaves counter-steering alone too slow to catch anything but a small
+  // slide — stability assist is the one place this game lets a driver recover a bigger one, by
+  // standing in for the rest of what a real stability-control system (and a skilled countersteer)
+  // would do beyond single-wheel braking.
+  if (input.stability && slipExcess > 0)
+    mz -= STABILITY_YAW_DAMPING * p.yawInertia * s.yawRate * Math.min(1, slipExcess * 3)
 
   // Aero drag and rolling resistance, straight-line forces only.
   const drag = 0.5 * AIR_DENSITY * p.dragCoeff * p.frontalArea * s.vx * Math.abs(s.vx)

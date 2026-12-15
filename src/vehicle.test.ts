@@ -108,3 +108,64 @@ describe('driving numbers', () => {
     expect(Number.isFinite(s.yawRate)).toBe(true)
   })
 })
+
+// Driving-feel targets (D2b, spec "Driving" §Input): steering stays grip-limited instead of
+// collapsing at speed, and a handbrake slide is progressive and catchable rather than an instant
+// spin. See docs/v2-spec.md and the PR body for the Slow Roads reference notes these come from.
+describe('driving feel', () => {
+  const bodySlip = (s: VehicleState) => Math.atan2(s.vy, Math.max(0.1, Math.abs(s.vx)))
+
+  it.each([50, 100])('full steer at %i km/h holds 0.7-0.9 g, not a speed-collapsed trickle', (speedKmh) => {
+    const params = VEHICLE_TYPES.hatchback
+    const s = createVehicleState()
+    s.vx = speedKmh * KMH
+    // A light cruise throttle, not a hard launch: this is steady-state cornering grip, the same
+    // thing steadyLateralG() above measures, just at the two speeds the parent thread's diagnosis
+    // table used (in place of its broken 56/96 km/h readings of 0.30g and 0.33g).
+    const input = { gas: 0.5, steer: 1, handbrake: false, stability: true }
+    run(s, params, input, 3)
+    const before = s.yawRate
+    stepVehicle(s, params, input, FRAME)
+    const ay = Math.abs(s.vx * (s.yawRate + before) * 0.5) / 9.81
+    expect(ay).toBeGreaterThan(0.7)
+    expect(ay).toBeLessThan(0.9)
+  })
+
+  it('handbrake + full steer at 60 km/h slides 25-60° in 2 s without a >150° spin or >1.5 g', () => {
+    const params = VEHICLE_TYPES.hatchback
+    const s = createVehicleState()
+    s.vx = 60 * KMH
+    const input = { gas: 0.2, steer: 1, handbrake: true, stability: false }
+    let maxAy = 0
+    for (let t = 0; t < 2; t += FRAME) {
+      stepVehicle(s, params, input, FRAME)
+      maxAy = Math.max(maxAy, Math.abs(s.prevAy) / 9.81)
+    }
+    const slipDeg = (Math.abs(bodySlip(s)) * 180) / Math.PI
+    const yawDeg = (Math.abs(s.yaw) * 180) / Math.PI
+    expect(slipDeg).toBeGreaterThan(25)
+    expect(slipDeg).toBeLessThan(60)
+    expect(yawDeg).toBeLessThan(150)
+    expect(maxAy).toBeLessThan(1.5)
+  })
+
+  it('countersteer with stability on recovers a moderate slide to <10° within ~2 s', () => {
+    const params = VEHICLE_TYPES.hatchback
+    const s = createVehicleState()
+    // Start mid-slide directly (20° body slip, a moderate established yaw rate) rather than
+    // chaining off the handbrake test above, so this isolates the recovery dynamics from exactly
+    // how severe a slide the handbrake happened to build.
+    const slip0 = (20 * Math.PI) / 180
+    const speed = 60 * KMH
+    s.vx = speed * Math.cos(slip0)
+    s.vy = speed * Math.sin(slip0)
+    s.yawRate = -0.4
+    for (let t = 0; t < 2; t += FRAME) {
+      // A driver eases a correction in proportionally and backs it off as the slide arrests,
+      // same as any other steering input — not a constant full-lock countersteer held blind.
+      const counterSteer = Math.max(-1, Math.min(1, -bodySlip(s) * 3))
+      stepVehicle(s, params, { gas: 0.2, steer: counterSteer, handbrake: false, stability: true }, FRAME)
+    }
+    expect((Math.abs(bodySlip(s)) * 180) / Math.PI).toBeLessThan(10)
+  })
+})
