@@ -8,13 +8,14 @@
   </head>
   <body>
     <canvas id="game" tabindex="0" aria-label="Gra 3D nad zalewem Lubianka"></canvas>
+    <div id="fade"></div>
     <div id="loading">Ładowanie…</div>
     <div id="hud" hidden>
-      <section id="brand">
+      <section id="brand" class="cinematic-hide">
         <h1>Zalew Lubianka</h1>
         <strong>Starachowice</strong>
       </section>
-      <section id="quest" class="glass">
+      <section id="quest" class="glass cinematic-hide">
         <div class="eyebrow">
           <svg viewBox="0 0 24 24" fill="currentColor">
             <path d="M2 2h2v21H2zM5 2h4v4H5zm8 0h4v4h-4zM9 6h4v4H9zm8 0h4v4h-4zM5 10h4v4H5zm8 0h4v4h-4z" />
@@ -24,7 +25,7 @@
         <h2>Wyścig z panią Krysią</h2>
         <div id="objective">Porozmawiaj z panią Krysią</div>
       </section>
-      <div id="stats">
+      <div id="stats" class="cinematic-hide">
         <svg viewBox="0 0 84 74" aria-label="Pieszo" id="mode">
           <g
             id="shoe"
@@ -54,7 +55,7 @@
         <div id="energy" title="Kondycja / turbo"><div></div></div>
         <div id="metres">00000 m</div>
       </div>
-      <nav>
+      <nav class="cinematic-hide">
         <button id="online" class="glass" title="Gracze online (Tab)" aria-controls="players" aria-expanded="false" hidden>
           Online: 1
         </button>
@@ -73,8 +74,8 @@
           </svg>
         </button>
       </nav>
-      <div id="markers"></div>
-      <section id="players" class="glass" aria-label="Gracze online" hidden>
+      <div id="markers" class="cinematic-hide"></div>
+      <section id="players" class="glass cinematic-hide" aria-label="Gracze online" hidden>
         <header>
           <h3>Gracze online</h3>
           <button id="players-close" type="button" aria-label="Zamknij listę"><kbd>Tab</kbd></button>
@@ -95,25 +96,30 @@
           />
         </form>
       </div>
-      <button id="radar" title="Mapa Starachowic (M)">
+      <button id="radar" class="cinematic-hide" title="Mapa Starachowic (M)">
         <canvas width="440" height="440" id="map"></canvas><b id="north">N</b><span><kbd>M</kbd> Mapa</span>
       </button>
-      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener"
+      <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener" class="cinematic-hide"
         >© OpenStreetMap contributors</a
       >
-      <aside id="speed" class="glass" hidden>
+      <aside id="speed" class="glass cinematic-hide" hidden>
         <b>0</b> km/h
         <div>Kukiryniarz</div>
       </aside>
-      <div id="notice" class="glass" role="status" hidden></div>
-      <div id="controls" class="glass">
+      <aside id="dash" class="glass cinematic-hide" hidden>
+        <b id="dashGear">N</b>
+        <div id="dashRev"><i></i></div>
+        <div><b id="dashKmh">0</b> km/h</div>
+      </aside>
+      <div id="notice" class="glass cinematic-hide" role="status" hidden></div>
+      <div id="controls" class="glass cinematic-hide">
         <span><kbd>WASD</kbd> Ruch</span>
         <span><kbd>Shift</kbd> <label id="shift">Sprint</label></span>
         <span><kbd>Spacja</kbd> <label id="space">Skok</label></span>
         <span><kbd>E</kbd> <label id="mount">Hulajnoga</label></span>
         <span id="radioKey" hidden><kbd>R</kbd> Radio</span>
       </div>
-      <div id="touch">
+      <div id="touch" class="cinematic-hide">
         <div id="stick"><i></i></div>
         <div id="pad">
           <button id="jumpBtn" aria-label="Skok">Skok</button>
@@ -123,6 +129,9 @@
           <button id="chatBtn" aria-label="Czat" hidden>Czat</button>
         </div>
       </div>
+      <button id="cinematicBack" title="Wyjdź z trybu kinowego" aria-label="Wyjdź z trybu kinowego" hidden>
+        ⟲
+      </button>
     </div>
     <section id="atlas" hidden>
       <header>
