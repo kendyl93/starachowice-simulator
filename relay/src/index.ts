@@ -26,13 +26,16 @@ const allowed = (origin: string | null) =>
   origin === 'https://kendyl93.github.io' ||
   /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)
 
+const rooms: Record<string, string> = { '/v1': 'lubianka', '/v2': 'lubianka-v2' }
+
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
-    if (url.pathname !== '/v1') return new Response('Lubianka relay', { status: 404 })
+    const room = rooms[url.pathname]
+    if (!room) return new Response('Lubianka relay', { status: 404 })
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 })
     if (!allowed(request.headers.get('Origin'))) return new Response('Forbidden', { status: 403 })
-    return env.ROOM.get(env.ROOM.idFromName('lubianka')).fetch(request)
+    return env.ROOM.get(env.ROOM.idFromName(room)).fetch(request)
   },
 } satisfies ExportedHandler<Env>
 

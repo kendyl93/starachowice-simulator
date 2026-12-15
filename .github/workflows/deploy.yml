@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main]
+    branches: [main, v2]
   workflow_dispatch:
 
 permissions:
@@ -18,17 +18,66 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - name: Check out main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          path: main
+
+      - name: Check if v2 branch exists
+        id: v2-check
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if gh api "repos/${{ github.repository }}/branches/v2" >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check out v2
+        if: steps.v2-check.outputs.exists == 'true'
+        uses: actions/checkout@v4
+        with:
+          ref: v2
+          path: v2
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
-      - run: npm ci
-      - run: npm run build
+          cache-dependency-path: |
+            main/package-lock.json
+            v2/package-lock.json
+
+      - name: Build main
+        working-directory: main
+        run: |
+          npm ci
+          npm run build
+
+      - name: Build v2
+        if: steps.v2-check.outputs.exists == 'true'
+        working-directory: v2
+        env:
+          VITE_BASE: /starachowice-simulator/v2/
+        run: |
+          npm ci
+          npm run build
+
+      - name: Assemble site
+        run: |
+          mkdir -p site
+          cp -r main/dist/. site/
+          if [ -d v2/dist ]; then
+            mkdir -p site/v2
+            cp -r v2/dist/. site/v2/
+          fi
+
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v3
         with:
-          path: dist
+          path: site
 
   deploy:
     needs: build
