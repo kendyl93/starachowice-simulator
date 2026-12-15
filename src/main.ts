@@ -739,7 +739,8 @@ function init() {
       lastQuarter = quarter
       el('metres').textContent = `${Math.floor(metres).toString().padStart(5, '0')} m`
       el('energy').firstElementChild!.setAttribute('style', `transform:scaleX(${energy})`)
-      el('mode').classList.toggle('riding', riding || car.driving())
+      el('mode').classList.toggle('riding', riding && !car.driving())
+      el('mode').classList.toggle('driving', car.driving())
       el('mode').setAttribute('aria-label', car.driving() ? 'Samochód' : riding ? 'Hulajnoga' : 'Pieszo')
       document.querySelector('time')!.textContent =
         `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
