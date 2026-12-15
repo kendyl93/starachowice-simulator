@@ -51,6 +51,19 @@ h2 {
 #game:active {
   cursor: grabbing;
 }
+/* Get-in/out dip-to-black: main.ts toggles .show, holds it for the swap, then lets it go. */
+#fade {
+  position: fixed;
+  inset: 0;
+  background: #000;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.125s ease;
+  z-index: 5;
+}
+#fade.show {
+  opacity: 1;
+}
 #hud {
   pointer-events: none;
   background: radial-gradient(ellipse at center, transparent 50%, #32180435);
@@ -328,14 +341,16 @@ kbd {
   background: var(--gold);
   font-size: 18px;
 }
-#speed {
+#speed,
+#dash {
   position: absolute;
   bottom: calc(var(--pad) + 6vw + 15px);
   right: var(--pad);
   font: 700 29px/0.86 Teko;
   text-align: right;
 }
-#speed b {
+#speed b,
+#dash b {
   font-size: 45px;
 }
 #speed div {
@@ -343,6 +358,47 @@ kbd {
   font-size: 23px;
   text-transform: uppercase;
   letter-spacing: 1px;
+}
+/* Driving HUD: speed, gear and a thin rev bar with a redline zone, fading out once steady and
+   back on a shift, a hard change of pace, or just getting in (see updateDash() in main.ts). */
+#dash {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 3px;
+  opacity: 1;
+  transition: opacity 0.7s ease;
+}
+#dash.steady {
+  opacity: 0.4;
+}
+#dash div {
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+#dashGear {
+  font:
+    700 26px/1 'Barlow Condensed',
+    sans-serif;
+  color: var(--gold);
+}
+#dashRev {
+  width: 132px;
+  height: 6px;
+  background: linear-gradient(to right, #0d0c0aa0 0 var(--redline, 88%), #7a2c22a8 var(--redline, 88%) 100%);
+  border: 1px solid #100e09;
+  overflow: hidden;
+}
+#dashRev i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: #cfead4;
+  transform: scaleX(0);
+  transform-origin: left;
+}
+#dashRev i.redline {
+  background: #ff6b52;
 }
 .marker {
   position: absolute;
@@ -523,6 +579,35 @@ kbd {
     font-size: 13px;
   }
 }
+/* Cinematic mode: fade out everything but chat and toasts (see main.ts' toggleCinematic). */
+.cinematic-hide {
+  transition: opacity 0.4s ease;
+}
+body.cinematic .cinematic-hide {
+  opacity: 0;
+  pointer-events: none;
+}
+/* #dash sets its own opacity for the steady fade, which otherwise outranks the rule above:
+   an ID selector always beats a class combinator, no matter how many classes it chains. */
+body.cinematic #dash {
+  opacity: 0;
+  pointer-events: none;
+}
+#cinematicBack {
+  position: absolute;
+  left: var(--pad);
+  bottom: var(--pad);
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  background: #10100ea8;
+  border: 1px solid #100e09;
+  font-size: 18px;
+  opacity: 0.55;
+}
+#cinematicBack:hover {
+  opacity: 1;
+}
 #touch {
   display: none;
 }
@@ -608,7 +693,8 @@ kbd {
   #brand {
     transform-origin: right bottom;
   }
-  #speed {
+  #speed,
+  #dash {
     bottom: 98px;
   }
 }
@@ -627,6 +713,10 @@ kbd {
   }
   #radar span {
     display: none;
+  }
+  #dash {
+    scale: 0.82;
+    transform-origin: right bottom;
   }
 }
 .bubble {
@@ -930,5 +1020,12 @@ nav #online::before {
   #chat {
     bottom: auto;
     top: calc(var(--pad) + 120px);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  #fade,
+  #dash,
+  .cinematic-hide {
+    transition-duration: 1ms;
   }
 }

@@ -16,6 +16,7 @@ import {
   type Point,
 } from './geo'
 import lines from './lines.json'
+import type { VehicleType } from './vehicle'
 
 export type Model = (g: T.Object3D, c: number) => void
 // The parked hatchback, shared with the static rows. Paint parts use colour c.
@@ -128,6 +129,9 @@ export function fleet(parent: T.Object3D, model: Model, max: number, roughness =
   for (const m of [body, trim]) {
     m.castShadow = m.receiveShadow = true
     m.count = 0
+    // The container itself never moves; only its per-instance matrices do, which
+    // live in a separate buffer updateMatrixWorld never touches.
+    m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false
     parent.add(m)
   }
   body.setColorAt(0, new T.Color())
@@ -146,8 +150,17 @@ const limits: Record<string, number> = {
 }
 type Edge = { to: number; lane: number; limit: number }
 // Shared by AI cars and the player's cars, driven or left in the street. Half length and
-// width default to a car's.
-export type Pose = { x: number; z: number; yaw: number; speed: number; len?: number; wid?: number }
+// width default to a car's. `kind` (a carKinds index, or carKinds.length + a bus model) rides
+// along so the audio side (trafficSound.ts) can pick an engine character for the nearest cars.
+export type Pose = {
+  x: number
+  z: number
+  yaw: number
+  speed: number
+  len?: number
+  wid?: number
+  kind?: number
+}
 // A ZEC line run: lane points right of the OSM route, their arc lengths, and where it stops.
 type Run = { ref: string; to: string; pts: Point[]; acc: number[]; stops: number[]; then: Run[] }
 type Bus = { run: Run; model: number; next: number; dwell: number; look: T.Object3D }
@@ -201,10 +214,16 @@ const MAX = 22,
   DWELL = 9,
   BUS_KINDS = 2
 // Car body shapes AI traffic and the parked rows pick from, each with its own collision size and
-// handling. `top`/`pull`/`lock`/`grip` drive the player's own car (src/car.ts); `limitMult`/`accel`
-// shape how an AI car of this kind paces itself against the road's signed limit.
+// handling. `top`/`pull`/`lock`/`grip` drive AI traffic's own kinematic movement (unchanged by
+// D2); `limitMult`/`accel` shape how an AI car of this kind paces itself against the road's
+// signed limit. `type` picks the sim-lite physics the player's own car (src/car.ts) uses when it
+// drives this model — until J1 brings the 5 new glTF models, each current model stands in for
+// its nearest v2 type: city car to city car, sedan to estate, pickup to SUV, sports car to
+// hatchback. No current model maps to the delivery van; its parameters exist in src/vehicle.ts
+// ready for when J1 adds it.
 export const carKinds: {
   model: Model
+  type: VehicleType
   len: number
   wid: number
   top: number
@@ -216,6 +235,7 @@ export const carKinds: {
 }[] = [
   {
     model: sedan,
+    type: 'estate',
     len: HALF_L,
     wid: HALF_W,
     top: 29,
@@ -227,6 +247,7 @@ export const carKinds: {
   },
   {
     model: pickup,
+    type: 'suv',
     len: 2.6,
     wid: 1.0,
     top: 24,
@@ -238,6 +259,7 @@ export const carKinds: {
   },
   {
     model: cityCar,
+    type: 'cityCar',
     len: 1.75,
     wid: 0.85,
     top: 23,
@@ -249,6 +271,7 @@ export const carKinds: {
   },
   {
     model: sportsCar,
+    type: 'hatchback',
     len: 2.3,
     wid: 0.98,
     top: 41,

@@ -7,3 +7,4 @@ scripts/voices/.cache
 .venv-voices
 __pycache__/
 .textures-raw/
+.scratch/
