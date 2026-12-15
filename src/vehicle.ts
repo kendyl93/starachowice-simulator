@@ -19,11 +19,31 @@ const HANDBRAKE_SLIP_TARGET = 0.55
 const HANDBRAKE_REAR_LATERAL_GRIP = 0.55
 // Extra yaw damping while the handbrake is held, on top of the tyres' own restoring moment, so a
 // slide settles at an angle instead of the yaw rate running away — see substep()'s tail.
-const HANDBRAKE_YAW_DAMPING = 1.0
+const HANDBRAKE_YAW_DAMPING = 1.6
 // Extra yaw damping the stability assist applies once body slip has grown past the small excess
 // it already tolerates (see substep()'s `slipExcess`) — ramped in by slip, not a step, so it
 // doesn't fight ordinary cornering, only an actual slide.
 const STABILITY_YAW_DAMPING = 4
+// How long after releasing the handbrake the stability assist stays suspended — a spacebar turn
+// is exactly the kind of slide a driver asks for on purpose, and ESC fighting it (outside-front
+// braking, throttle cut, yaw damping) made the handbrake all but inert with the assist on, the
+// default. The brief delay past release covers the moment the driver is still catching the slide
+// with countersteer, not yet back to ordinary grip driving.
+const HANDBRAKE_ESC_EASE = 0.5
+// How long the handbrake's own yaw damping lingers after release, fading out rather than cutting
+// off the instant the key is up — the rear tyres don't regain grip the moment the brake releases,
+// and without this taper nothing damps yaw during the brief coast before a driver reacts with
+// countersteer, even with the assist on (it's still within HANDBRAKE_ESC_EASE above), so the slide
+// kept building through exactly the window a real driver spends recovering it.
+const HANDBRAKE_YAW_DAMPING_DECAY = 0.8
+// Body slip at which steering gets full mechanical lock rather than the grip-limited angle (see
+// substep()'s `lock` blend) — past this, the car is sliding rather than cornering, and a driver
+// countersteering out of it needs all the lock available, not the angle sized for a clean turn.
+const SLIDE_FULL_LOCK_ANGLE = 0.35 // rad, ~20°
+// How much extra lock countersteer gets on top of the grip-limited angle once fully blended in —
+// short of the full parking lock, so a high-speed recovery doesn't oversaturate the front tyres
+// and stall itself out; see substep()'s `lock`.
+const SLIDE_LOCK_BOOST = 0.2 // rad, ~11.5°
 
 export type TorquePoint = readonly [rpm: number, newtonMetres: number]
 
@@ -65,6 +85,7 @@ export type VehicleState = {
   yaw: number // rad
   steer: number // current front tyre angle, eased toward the target each substep
   steerInput: number // -1..1, the digital steer key ramped and self-centred to feel analogue
+  handbrakeEase: number // seconds since the handbrake was last held; 0 while held
   wheelSpin: [number, number, number, number] // FL, FR, RL, RR angular velocity, rad/s
   gear: number // 0 = reverse, 1..gearRatios.length = forward
   rpm: number
@@ -96,6 +117,7 @@ export function createVehicleState(): VehicleState {
     yaw: 0,
     steer: 0,
     steerInput: 0,
+    handbrakeEase: Infinity, // no handbrake held yet, so ESC starts active, not suspended
     wheelSpin: [0, 0, 0, 0],
     gear: 1,
     rpm: 0,
@@ -174,6 +196,7 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   // would, before it ever reaches the tyres (Slow Roads does the same: its own settings separate
   // "steer sensitivity" from a faster "re-center sensitivity").
   const speed = Math.abs(s.vx)
+  const bodySlip = Math.atan2(s.vy, Math.max(2, Math.abs(s.vx)))
   const steerRampRate = input.steer === 0 ? 7 : 4.5
   s.steerInput += Math.max(-steerRampRate * dt, Math.min(steerRampRate * dt, input.steer - s.steerInput))
 
@@ -183,7 +206,17 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   // at speed instead of running nearly straight — the bug the parent thread diagnosed.
   const vSq = Math.max(speed * speed, 4)
   const gripAngle = (p.wheelbase * p.tyreGrip * G) / vSq + p.slipAnglePeak
-  const lock = Math.min(p.steerLockMax, gripAngle)
+  const gripLock = Math.min(p.steerLockMax, gripAngle)
+  // That grip-limited angle assumes an ordinary, non-sliding corner at the current speed — it's
+  // not the angle a driver needs to catch a slide, where the point of countersteer is to redirect
+  // the front tyres' own slip angle, not to track a grip-limited radius. Without this, a handbrake
+  // slide was uncatchable: the lock clamped the only input that could arrest it. Only grant the
+  // extra authority when steering opposes the slide (true countersteer) — granting it while
+  // steering the same way as the slide also strengthens the initial turn-in, which shrank the
+  // handbrake turn's own rotation instead of just making it catchable.
+  const counteringSlide = input.steer !== 0 && Math.sign(input.steer) !== Math.sign(bodySlip)
+  const slideBlend = counteringSlide ? Math.min(1, Math.abs(bodySlip) / SLIDE_FULL_LOCK_ANGLE) : 0
+  const lock = Math.min(p.steerLockMax, gripLock + slideBlend * SLIDE_LOCK_BOOST)
   const rate = 6 + 10 / (1 + (speed * speed) / 80)
   const targetSteer = -s.steerInput * lock
   s.steer += Math.max(-rate * dt, Math.min(rate * dt, targetSteer - s.steer))
@@ -212,8 +245,13 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   // Stability: once the body slides more sideways than its forward speed accounts for, brake
   // the front wheel on the slide's outside and trim drive torque, rather than comparing yaw
   // rate to a bicycle-model estimate that collapses once the car is already sliding.
-  const bodySlip = Math.atan2(s.vy, Math.max(2, Math.abs(s.vx)))
-  const slipExcess = input.stability ? Math.max(0, Math.abs(bodySlip) - 0.1) : 0
+  if (input.handbrake) s.handbrakeEase = 0
+  else s.handbrakeEase += dt
+  // A spacebar turn is a deliberate slide, not a loss of control — ESC fighting it (below) made
+  // the handbrake nearly inert with the assist on, the default. Suspend it while the handbrake is
+  // held and briefly after release, while the driver is still catching the slide themselves.
+  const escSuspended = input.handbrake || s.handbrakeEase < HANDBRAKE_ESC_EASE
+  const slipExcess = input.stability && !escSuspended ? Math.max(0, Math.abs(bodySlip) - 0.1) : 0
   const stabilityThrottleCut = slipExcess > 0 ? Math.max(0.25, 1 - slipExcess * 4) : 1
 
   const effectiveThrottle = Math.abs(throttle)
@@ -338,8 +376,12 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   }
   // A handbrake slide's rear tyres are already past peak slip, so they give the chassis little of
   // the restoring moment a gripped tyre normally provides; without make-up damping here, the yaw
-  // rate runs away into an uncatchable spin instead of settling at a holdable slide angle.
-  if (input.handbrake) mz -= HANDBRAKE_YAW_DAMPING * p.yawInertia * s.yawRate
+  // rate runs away into an uncatchable spin instead of settling at a holdable slide angle. Tapers
+  // out over HANDBRAKE_YAW_DAMPING_DECAY after release rather than cutting off at the key-up, and
+  // applies regardless of the stability assist — a handbrake turn needs to be controllable on its
+  // own, not only with ESC on.
+  const handbrakeDamping = Math.max(0, 1 - s.handbrakeEase / HANDBRAKE_YAW_DAMPING_DECAY)
+  if (handbrakeDamping > 0) mz -= HANDBRAKE_YAW_DAMPING * handbrakeDamping * p.yawInertia * s.yawRate
   // Stability assist: once a slide is big enough to be past the tyres' own peak slip angle, a
   // gripped tyre's own restoring moment falls off too (same slipCurve, same shape, every wheel),
   // which is realistic but leaves counter-steering alone too slow to catch anything but a small
@@ -354,6 +396,13 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   const rolling = Math.abs(s.vx) > 0.05 ? p.rollingResistance * p.mass * G * Math.sign(s.vx) : 0
   fx -= drag + rolling
 
+  // vx/vy integrate in the rotating body frame, so their own derivatives need the Coriolis/
+  // centripetal coupling terms (vy·yawRate, vx·yawRate) alongside the force — that's correct for
+  // the equations of motion, but it means these two are NOT the acceleration the chassis actually
+  // feels: in a steady turn vy is ~constant, so dvy/dt is ~0 even though the car is pulling real
+  // lateral g. Weight transfer and suspension need the true specific force, fx/m and fy/m, kept
+  // separately below — using dvy/dt there (the old bug) made load transfer and body roll collapse
+  // to ~0 mid-corner and only spike on transients.
   const ax = fx / p.mass + s.vy * s.yawRate
   const ay = fy / p.mass - s.vx * s.yawRate
   const yawAccel = mz / p.yawInertia
@@ -361,8 +410,8 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   s.vy += ay * dt
   s.yawRate += yawAccel * dt
   s.yaw = Math.atan2(Math.sin(s.yaw + s.yawRate * dt), Math.cos(s.yaw + s.yawRate * dt))
-  s.prevAx = ax
-  s.prevAy = ay
+  s.prevAx = fx / p.mass
+  s.prevAy = fy / p.mass
 
   // Suspension: a critically damped spring pulls pitch/roll toward what the weight transfer
   // calls for, so dive, squat and lean lag the acceleration instead of tracking it instantly.
@@ -370,8 +419,11 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
     const accel = (target - value) * k - rate * 2 * Math.sqrt(k)
     return [value + rate * dt, rate + accel * dt] as const
   }
-  const targetPitch = -ax * 0.02,
-    targetRoll = ay * 0.028
+  // Same true-specific-force fix as prevAx/prevAy above: pitch/roll must lean on what the chassis
+  // actually feels, not the rotating-frame dvx/dt, dvy/dt — the car should lean outward through a
+  // steady corner, not just on the way in and out of one.
+  const targetPitch = -s.prevAx * 0.02,
+    targetRoll = s.prevAy * 0.028
   ;[s.pitch, s.pitchRate] = spring(s.pitch, s.pitchRate, targetPitch, 55)
   ;[s.roll, s.rollRate] = spring(s.roll, s.rollRate, targetRoll, 55)
 }

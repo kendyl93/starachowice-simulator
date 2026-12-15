@@ -168,4 +168,86 @@ describe('driving feel', () => {
     }
     expect((Math.abs(bodySlip(s)) * 180) / Math.PI).toBeLessThan(10)
   })
+
+  // Review round 1 on #18: reproduces the reviewer's own test protocol exactly — accelerate at
+  // full throttle to the target speed, then over a 2 s window: 0.8 s full steer + handbrake,
+  // 0.4 s coast (release both), 0.8 s countersteer that eases in proportionally to body slip and
+  // backs off as it arrests. Returns the peak and final slip angle (deg), total yaw rotation over
+  // the window (deg), and the peak lateral g.
+  function handbrakeTurn(speedKmh: number, accelSeconds: number, stability: boolean) {
+    const params = VEHICLE_TYPES.hatchback
+    const s = createVehicleState()
+    run(s, params, { gas: 1, steer: 0, handbrake: false, stability }, accelSeconds)
+    let maxSlipDeg = 0
+    let maxAy = 0
+    let yawTotal = 0
+    for (let t = 0; t < 2; t += FRAME) {
+      const phase = t < 0.8 ? 'brake' : t < 1.2 ? 'coast' : 'counter'
+      const slipDeg = (bodySlip(s) * 180) / Math.PI
+      const steer = phase === 'brake' ? 1 : phase === 'counter' ? Math.max(-1, Math.min(1, -slipDeg / 30)) : 0
+      stepVehicle(
+        s,
+        params,
+        { gas: phase === 'brake' ? 1 : 0.5, steer, handbrake: phase === 'brake', stability },
+        FRAME,
+      )
+      maxSlipDeg = Math.max(maxSlipDeg, Math.abs((bodySlip(s) * 180) / Math.PI))
+      maxAy = Math.max(maxAy, Math.abs(s.prevAy) / 9.81)
+      yawTotal += s.yawRate * FRAME
+    }
+    return {
+      maxSlipDeg,
+      finalSlipDeg: Math.abs((bodySlip(s) * 180) / Math.PI),
+      yawDeg: Math.abs((yawTotal * 180) / Math.PI),
+      maxAy,
+    }
+  }
+
+  it('handbrake rotates the car meaningfully with stability on, the default (not suppressed to near-zero)', () => {
+    // The original bug: ESC fought the deliberate slide hard enough that a spacebar turn barely
+    // rotated the car at all (15° at 56 km/h, 1° at 96 km/h) — exactly the "crazy stuff" input the
+    // handbrake exists for. 30° is well above that near-zero failure mode either speed showed.
+    expect(handbrakeTurn(56, 4, true).yawDeg).toBeGreaterThan(30)
+    expect(handbrakeTurn(96, 8, true).yawDeg).toBeGreaterThan(30)
+  })
+
+  it.each([
+    [56, 4, true],
+    [56, 4, false],
+    [96, 8, true],
+    [96, 8, false],
+  ] as const)(
+    'handbrake turn at %i km/h (esc=%s) stays within 30-90° rotation, ≤60° slip, ≤1.5 g',
+    (speedKmh, accelSeconds, stability) => {
+      const { maxSlipDeg, yawDeg, maxAy } = handbrakeTurn(speedKmh, accelSeconds, stability)
+      expect(maxSlipDeg).toBeLessThanOrEqual(60)
+      expect(yawDeg).toBeGreaterThan(30)
+      expect(yawDeg).toBeLessThan(90)
+      expect(maxAy).toBeLessThan(1.5)
+    },
+  )
+
+  it('countersteer recovers the slide (slip at the end is well under its peak), with or without stability', () => {
+    const withEsc = handbrakeTurn(96, 8, true)
+    const withoutEsc = handbrakeTurn(56, 4, false)
+    expect(withEsc.finalSlipDeg).toBeLessThan(withEsc.maxSlipDeg)
+    expect(withoutEsc.finalSlipDeg).toBeLessThan(withoutEsc.maxSlipDeg)
+  })
+
+  it('lateral g stays up through a steady turn instead of collapsing mid-corner (prevAy, not the rotating-frame dvy/dt)', () => {
+    const params = VEHICLE_TYPES.hatchback
+    const s = createVehicleState()
+    s.vx = 70 * KMH
+    const input = { gas: 0.5, steer: 1, handbrake: false, stability: true }
+    run(s, params, input, 3) // settle into the steady turn
+    // Sample across a full second of "steady", not just the instant after settling — the bug this
+    // guards made prevAy spike on transients and collapse to ~0 in between, so a single sample
+    // right after the transient that seeded it could still pass by accident.
+    let minAy = Infinity
+    for (let t = 0; t < 1; t += FRAME) {
+      stepVehicle(s, params, input, FRAME)
+      minAy = Math.min(minAy, Math.abs(s.prevAy) / 9.81)
+    }
+    expect(minAy).toBeGreaterThan(0.5)
+  })
 })
