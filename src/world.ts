@@ -128,7 +128,7 @@ function house(g: T.Group, building: Building) {
 
 // Index collisions immediately. Construct and instance the actual façades
 // only for nearby streets, keeping the pier light on the first frame.
-function neighborhoods(scene: T.Scene) {
+function neighborhoods(scene: T.Scene, drawDistance: () => number) {
   const cells = new Map<string, { x: number; z: number; buildings: Building[]; model?: T.Group }>()
   for (const building of map.structures) {
     const [x, z] = building.p[0]
@@ -141,15 +141,16 @@ function neighborhoods(scene: T.Scene) {
     cells.get(key)!.buildings.push(building)
   }
   return (camera: T.Camera) => {
+    const range = drawDistance()
     for (const cell of cells.values()) {
       const d = Math.hypot(camera.position.x - cell.x, camera.position.z - cell.z)
-      if (d < 690 && !cell.model) {
+      if (d < range && !cell.model) {
         const tile = group(scene)
         for (const building of cell.buildings) if (!estateBuilding(tile, building)) house(tile, building)
         batch(tile)
         cell.model = tile
       }
-      if (cell.model) cell.model.visible = d < 690
+      if (cell.model) cell.model.visible = d < range
     }
   }
 }
@@ -168,12 +169,12 @@ function parkedCars() {
   }
 }
 
-export function world(scene: T.Scene) {
+export function world(scene: T.Scene, drawDistance: () => number) {
   const updateSky = atmosphere(scene)
   const staticWorld = group(scene)
   ground(staticWorld)
   roads(staticWorld)
-  const updateTown = neighborhoods(scene)
+  const updateTown = neighborhoods(scene, drawDistance)
   parkedCars()
   waterfront(staticWorld)
   food(staticWorld)
