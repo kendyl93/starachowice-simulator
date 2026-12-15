@@ -50,18 +50,18 @@ export function gap(c: { x: number; z: number; yaw: number }, [x, z]: Point) {
     Math.max(0, Math.abs(dx * s + dz * k) - HALF_L),
   )
 }
-// y from the deck or ground under both axles; pitch and roll follow the slope.
+// y from the deck or ground under both axles; pitch and roll follow the slope. Returns the raw
+// ground-following tilt (no suspension added) so D3's chase cam can turn a sudden change in it
+// — a kerb or a pothole — into a small jolt.
 function settle(o: T.Object3D, [x, z]: Point, yaw: number, floor: number, pitch = 0, roll = 0) {
   const h = (right: number, forward: number) => elevation(offset([x, z], yaw, right, forward), floor)
   const front = h(0, WHEELBASE / 2),
     rear = h(0, -WHEELBASE / 2)
+  const terrainPitch = Math.atan2(front - rear, WHEELBASE),
+    terrainRoll = Math.atan2(h(TRACK / 2, 0) - h(-TRACK / 2, 0), TRACK)
   o.position.set(x, (front + rear) / 2 + 0.045, z)
-  o.rotation.set(
-    Math.atan2(front - rear, WHEELBASE) + pitch,
-    yaw,
-    Math.atan2(h(TRACK / 2, 0) - h(-TRACK / 2, 0), TRACK) + roll,
-    'YXZ',
-  )
+  o.rotation.set(terrainPitch + pitch, yaw, terrainRoll + roll, 'YXZ')
+  return { terrainPitch, terrainRoll }
 }
 
 // Something the car knocks flies off like a leaf: thrown along and out to the side it was hit
@@ -203,15 +203,24 @@ export function cars(
     })
   }
 
-  let spot: Spot | undefined, body: ReturnType<typeof rig> | undefined
+  let spot: Spot | undefined, body: ReturnType<typeof rig> | undefined, bonnetAnchor: T.Object3D | undefined
   const c = {
     x: 0,
     z: 0,
     floor: 0,
     shift: 0,
     kind: VEHICLE_TYPES.cityCar as VehicleParams,
+    // D3's chase cam reads these: a decaying hit strength and a kerb/pothole jolt (the previous
+    // frame's ground tilt, so the jolt is a delta, not a level).
+    impactPulse: 0,
+    bumpPulse: 0,
+    prevTerrainPitch: 0,
+    prevTerrainRoll: 0,
     ...createVehicleState(),
   }
+  // Reused every frame so reading the bonnet cam's pose allocates nothing.
+  const bonnetPos = new T.Vector3(),
+    bonnetQuat = new T.Quaternion()
   const moved: Spot[] = []
 
   // The nearest parked car within a step or two of the player.
@@ -232,9 +241,24 @@ export function cars(
     place(s, false)
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
     body = rig(scene, s.model, s.color)
+    bonnetAnchor = new T.Object3D()
+    // ~1.2 m up and just ahead of the windscreen (D3 bonnet cam); the one shared body shape
+    // (HALF_L above) stands in for all five v2 types until J1 brings their real meshes.
+    bonnetAnchor.position.set(0, 1.16, -1.15)
+    body.g.add(bonnetAnchor)
     const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
     Object.assign(c, createVehicleState())
-    Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, floor: s.floor, shift: 0 })
+    Object.assign(c, {
+      x: s.p[0],
+      z: s.p[1],
+      yaw: s.yaw,
+      floor: s.floor,
+      shift: 0,
+      impactPulse: 0,
+      bumpPulse: 0,
+      prevTerrainPitch: 0,
+      prevTerrainRoll: 0,
+    })
     c.kind = VEHICLE_TYPES[kind.type]
     c.rpm = c.kind.idleRpm
     drive(0, 0, 0, false)
@@ -261,7 +285,7 @@ export function cars(
     place(spot)
     moved.push(spot)
     scene.remove(body!.g)
-    spot = body = undefined
+    spot = body = bonnetAnchor = undefined
     c.vx = c.vy = c.yawRate = 0
     audio.car(0, 0, 0)
     return door ?? p
@@ -283,6 +307,7 @@ export function cars(
       prevGear = c.gear
     stepVehicle(c, c.kind, { gas: throttle, steer, handbrake, stability: assists.stability }, dt)
     c.shift = prevGear !== c.gear && prevGear && c.gear ? 0.22 : Math.max(0, c.shift - dt)
+    c.impactPulse = Math.max(0, c.impactPulse - dt * 3)
 
     // Sub-steps of at most 15 cm can't cross the 32 cm margin round any wall or car.
     const free = (p: Point, yaw: number) =>
@@ -315,6 +340,7 @@ export function cars(
           const strength = Math.min(1, impact / 14)
           audio.thud(strength)
           rumble(strength, 160)
+          c.impactPulse = Math.max(c.impactPulse, strength)
         }
         const bounce = impact > 3 ? -0.12 : 0
         c.vx *= bounce
@@ -335,10 +361,15 @@ export function cars(
         c.vy *= 0.92 ** hits
         audio.thud(0.1, 175)
         rumble(0.18, 90)
+        c.impactPulse = Math.max(c.impactPulse, 0.12)
       }
     }
 
-    settle(body.g, [c.x, c.z], c.yaw, c.floor, c.pitch, c.roll)
+    const { terrainPitch, terrainRoll } = settle(body.g, [c.x, c.z], c.yaw, c.floor, c.pitch, c.roll)
+    const jolt = Math.abs(terrainPitch - c.prevTerrainPitch) + Math.abs(terrainRoll - c.prevTerrainRoll)
+    c.bumpPulse = Math.max(0, c.bumpPulse - dt * 5, Math.min(1, jolt * 9))
+    c.prevTerrainPitch = terrainPitch
+    c.prevTerrainRoll = terrainRoll
     for (const w of body.wheels) {
       const spin = c.wheelSpin[(w.front ? 0 : 2) + (w.side > 0 ? 1 : 0)]
       if (w.front) w.steer.rotation.y = c.steer
@@ -347,6 +378,16 @@ export function cars(
 
     audio.car(c.rpm, c.shift ? c.load * 0.3 : c.load, Math.abs(c.vx))
     return dist
+  }
+
+  // The bonnet cam's exact pose (D3): rigidly mounted, so it reads the body's full transform —
+  // suspension pitch/roll and ground-following tilt both included — not a recomputation of it.
+  function bonnetView() {
+    if (!body || !bonnetAnchor) return undefined
+    bonnetAnchor.updateWorldMatrix(true, false)
+    bonnetAnchor.getWorldPosition(bonnetPos)
+    bonnetAnchor.getWorldQuaternion(bonnetQuat)
+    return { position: bonnetPos, quaternion: bonnetQuat }
   }
 
   return {
@@ -360,6 +401,16 @@ export function cars(
     color: () => spot?.color ?? 0,
     yaw: () => c.yaw,
     speed: () => c.vx,
+    // D3's chase and bonnet cams.
+    yawRate: () => c.yawRate,
+    pitch: () => c.pitch,
+    roll: () => c.roll,
+    accelX: () => c.prevAx,
+    accelY: () => c.prevAy,
+    shiftPulse: () => c.shift,
+    impactPulse: () => c.impactPulse,
+    bumpPulse: () => c.bumpPulse,
+    bonnetView,
     // The driven car and the ones the player left, for traffic and pedestrians.
     bodies: (): Pose[] => [
       ...(spot ? [{ x: c.x, z: c.z, yaw: c.yaw, speed: c.vx }] : []),
