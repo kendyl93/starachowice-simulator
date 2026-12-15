@@ -6,6 +6,8 @@
 const G = 9.81
 const AIR_DENSITY = 1.2
 const FIXED_DT = 1 / 120
+// Per-wheel normal load, reused every substep so stepping allocates nothing.
+const loads = [0, 0, 0, 0]
 // A substep's denominator floor, so slip ratio/angle stay finite at a standstill instead of
 // blowing up; the tyre curve still saturates at the friction limit regardless.
 const V_FLOOR = 1
@@ -112,6 +114,8 @@ const slipCurve = (slip: number, peak: number) => {
 }
 
 // Four wheels' forward/right offset from the CG; front first (FL, FR, RL, RR).
+// Wheel positions per parameter set, built once so substeps allocate nothing.
+const offsets = new WeakMap<VehicleParams, ReturnType<typeof wheelOffsets>>()
 function wheelOffsets(p: VehicleParams) {
   const front = p.cgToFront,
     rear = p.wheelbase - p.cgToFront,
@@ -138,7 +142,8 @@ export function stepVehicle(s: VehicleState, p: VehicleParams, input: VehicleInp
 
 function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   const dt = FIXED_DT
-  const wheels = wheelOffsets(p)
+  let wheels = offsets.get(p)
+  if (!wheels) offsets.set(p, (wheels = wheelOffsets(p)))
 
   // Pedal interpretation: opposing the current direction of travel while rolling is the brake,
   // not reverse throttle — same rule the old kinematic drive() used.
@@ -205,12 +210,13 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   const rearStatic = (p.mass * G * p.cgToFront) / p.wheelbase / 2
   const longTransfer = (p.mass * s.prevAx * p.cgHeight) / p.wheelbase / 2
   const latTransfer = (p.mass * s.prevAy * p.cgHeight) / p.track / 2
-  const loads = wheels.map((w) => {
+  for (let i = 0; i < 4; i++) {
+    const w = wheels[i]
     const axleStatic = w.front ? frontStatic : rearStatic
     const axleLong = w.front ? -longTransfer : longTransfer
     const axleLat = w.y < 0 ? -latTransfer : latTransfer
-    return Math.max(0, axleStatic + axleLong + axleLat)
-  })
+    loads[i] = Math.max(0, axleStatic + axleLong + axleLat)
+  }
 
   let fx = 0,
     fy = 0,
