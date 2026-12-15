@@ -93,9 +93,12 @@ async function init() {
   )
   const frameStats = new FrameStats()
   const stepResolution = dynamicResolution()
-  const devOverlay = import.meta.env.DEV ? createDevOverlay() : undefined
-  const shots = import.meta.env.DEV ? createReferenceShots() : undefined
-  const benchRun = import.meta.env.DEV ? createFrameRateRun() : undefined
+  // Dev builds always carry the quality-check routes; a production build only does with
+  // `VITE_MEASURE=1 npm run build`, so a plain build still strips them (street-view-playbook.md).
+  const MEASURE = import.meta.env.DEV || !!import.meta.env.VITE_MEASURE
+  const devOverlay = MEASURE ? createDevOverlay() : undefined
+  const shots = MEASURE ? createReferenceShots() : undefined
+  const benchRun = MEASURE ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
   const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)

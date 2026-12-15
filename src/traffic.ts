@@ -128,6 +128,9 @@ export function fleet(parent: T.Object3D, model: Model, max: number, roughness =
   for (const m of [body, trim]) {
     m.castShadow = m.receiveShadow = true
     m.count = 0
+    // The container itself never moves; only its per-instance matrices do, which
+    // live in a separate buffer updateMatrixWorld never touches.
+    m.matrixAutoUpdate = m.matrixWorldAutoUpdate = false
     parent.add(m)
   }
   body.setColorAt(0, new T.Color())
