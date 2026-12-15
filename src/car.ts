@@ -170,7 +170,11 @@ export const steering = (speed: number, yawRate: number) =>
     ? 0
     : T.MathUtils.clamp(Math.atan((yawRate * WHEELBASE) / speed), -carKinds[0].lock, carKinds[0].lock)
 
-export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
+export function cars(
+  scene: T.Scene,
+  audio: ReturnType<typeof gameAudio>,
+  rumble: (strength: number, ms: number) => void = () => {},
+) {
   // Instance the parked rows per model and 96 m cell, so distant ones are culled.
   const cells = new Map<string, Spot[]>(),
     models: Model[] = []
@@ -298,7 +302,10 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     const drag = 0.45 + 0.0016 * v * v + (handbrake ? HANDBRAKE : 0)
     c.speed = Math.sign(c.speed) * Math.max(0, Math.abs(c.speed) - drag * dt)
     const lock = c.lock / (1 + (v * v) / 60)
-    c.steer += T.MathUtils.clamp(-steer * lock - c.steer, -2.4 * dt, 2.4 * dt)
+    // The wheel eases toward the target faster at parking speed and settles to the old rate
+    // once rolling, so this one speed curve both narrows the lock and paces how fast it's used.
+    const rate = 2.4 + 5 / (1 + (v * v) / 50)
+    c.steer += T.MathUtils.clamp(-steer * lock - c.steer, -rate * dt, rate * dt)
     const turn = (c.speed * Math.tan(c.steer)) / WHEELBASE
     const from = c.yaw
     c.yaw = wrap(c.yaw + turn * dt)
@@ -331,7 +338,11 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
         ([p, yaw], i) => (i < 2 || Math.hypot(p[0] - here[0], p[1] - here[1]) > step * 0.3) && free(p, yaw),
       )
       if (!ok) {
-        if (Math.abs(c.speed) > 2.5) audio.thud(Math.min(1, Math.abs(c.speed) / 14))
+        if (Math.abs(c.speed) > 2.5) {
+          const strength = Math.min(1, Math.abs(c.speed) / 14)
+          audio.thud(strength)
+          rumble(strength, 160)
+        }
         c.speed = Math.abs(c.speed) > 3 ? -c.speed * 0.12 : 0
         c.yaw = c.course = from
         break
@@ -344,6 +355,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
       if (hits) {
         c.speed *= 0.92 ** hits
         audio.thud(0.1, 175)
+        rumble(0.18, 90)
       }
     }
 
