@@ -5,11 +5,14 @@ import { angle, land, type Point } from './geo'
 // reference-shot camera and a scripted frame-rate drive, both gated behind
 // URL params so they never ship in a prod build.
 
-type Spot = { name: string; pos: Point; target: Point }
+type Spot = { name: string; pos: Point; target: Point; eye?: number }
 
 // The lake, Lelewela, Południe (aimed at the MBNP belfry), the main road
 // (Żytnia, the quick-travel route), a forest edge, plus a pier, the Żytnia
 // lake bridge and a residential corner (Kasztanowa) for variety.
+// The last two are bonnet-height close-ups (R3, docs/v2-spec.md): a road (Lelewela) and a
+// pavement next to a wall (Kasztanowa), reusing the clean 'lelewela'/'residential' framings
+// above so the low 1.2m eye doesn't clip into roadside clutter a fresh spot might hit.
 const SPOTS: Spot[] = [
   { name: 'lake', pos: [-215.5, -9.37], target: [-450, 70] },
   { name: 'lelewela', pos: [1360, -946], target: [1170.8, -982.9] },
@@ -19,6 +22,8 @@ const SPOTS: Spot[] = [
   { name: 'pier', pos: [0, 45], target: [23.7, 77.1] },
   { name: 'bridge', pos: [375, 35], target: [401.75, 59.7] },
   { name: 'residential', pos: [1122.9, -401.4], target: [1218.8, -215.6] },
+  { name: 'bonnet-road', pos: [1360, -946], target: [1170.8, -982.9], eye: 1.2 },
+  { name: 'bonnet-pavement', pos: [1122.9, -401.4], target: [1218.8, -215.6], eye: 1.2 },
 ]
 
 export function createReferenceShots() {
@@ -51,7 +56,7 @@ export function createReferenceShots() {
     // shadow frustum on it too (it otherwise tracks the hidden player).
     apply(camera: T.PerspectiveCamera, player: T.Object3D, ride: T.Object3D): Point {
       const spot = SPOTS[index]
-      camera.position.set(spot.pos[0], land(spot.pos) + 2.26, spot.pos[1])
+      camera.position.set(spot.pos[0], land(spot.pos) + (spot.eye ?? 2.26), spot.pos[1])
       camera.rotation.set(0, angle(spot.pos, spot.target), 0, 'YXZ')
       if (camera.fov !== 70) {
         camera.fov = 70

@@ -1,23 +1,21 @@
 import * as T from 'three'
 import { batch, box, cream, dark, group, pick, rod, sign, surface } from './art'
 import { angle, distance, land, map, obstruct, offset, type Point, type Building } from './geo'
-import { atmosphere, ground, woods, grain } from './environment'
+import { atmosphere, ground, woods } from './environment'
 import { waterfront, yacht } from './waterfront'
 import { food, isFoodBuilding } from './food'
 import { estateBuilding, streetFurniture } from './poludnie'
 import { parkCar } from './car'
 import { carKinds } from './traffic'
+import { parkingMaterial, roadMaterial, type RoadKind } from './surfaces'
 
-// Subdivide long ways before draping them over the north bank.
+// One mesh per real surface (asphalt, cycle paths' pavers, narrow paths' concrete) rather than
+// one blended-by-vertex-colour mesh, so each bucket can carry its own PBR material.
 function roads(g: T.Group) {
-  const positions: number[] = [],
-    colors: number[] = [],
-    uvs: number[] = []
+  const lanes: Record<RoadKind, number[]> = { asphalt: [], cycle: [], footpath: [] }
   const named = new Set<string>()
   for (const { p, width, name, cycle, kind } of map.roads) {
-    const color = new T.Color(
-      cycle ? 0x9c6050 : width >= 5 && name ? 0x5a5855 : width < 2 ? 0xb09d78 : 0xb0a79a,
-    )
+    const bucket = lanes[cycle ? 'cycle' : width < 2 ? 'footpath' : 'asphalt']
     for (let i = 1; i < p.length; i++) {
       const a = p[i - 1],
         b = p[i],
@@ -37,9 +35,7 @@ function roads(g: T.Group) {
           [-1, to],
         ]) {
           const q = offset(a, yaw, (side * width) / 2, s)
-          positions.push(q[0], land(q) + 0.036 + width * 0.002, q[1])
-          uvs.push(q[0], -q[1])
-          colors.push(color.r, color.g, color.b)
+          bucket.push(q[0], land(q) + 0.036 + width * 0.002, q[1])
         }
       }
       if (
@@ -69,18 +65,18 @@ function roads(g: T.Group) {
       }
     }
   }
-  const geo = new T.BufferGeometry()
-  geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
-  geo.setAttribute('color', new T.Float32BufferAttribute(colors, 3))
-  geo.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2))
-  geo.computeVertexNormals()
-  const mat = grain('#f9f8f4', 0.25)
-  mat.vertexColors = true
-  const lanes = new T.Mesh(geo, mat)
-  lanes.receiveShadow = true
-  g.add(lanes)
+  for (const [kind, positions] of Object.entries(lanes) as [RoadKind, number[]][]) {
+    if (!positions.length) continue
+    const geo = new T.BufferGeometry()
+    geo.setAttribute('position', new T.Float32BufferAttribute(positions, 3))
+    geo.computeVertexNormals()
+    const mesh = new T.Mesh(geo, roadMaterial(kind))
+    mesh.receiveShadow = true
+    g.add(mesh)
+  }
   for (const p of map.parking) {
-    const patch = surface(g, p, 0x797570, 0.019)
+    const patch = surface(g, p, 0xffffff, 0.019)
+    patch.material = parkingMaterial()
     const pos = patch.geometry.getAttribute('position')
     for (let i = 0; i < pos.count; i++) pos.setY(i, land([pos.getX(i), pos.getZ(i)]))
   }
@@ -109,12 +105,14 @@ function house(g: T.Group, building: Building) {
   const roof = group(g, center, yaw, base + h)
   if (!shed && w < 17 && d < 26) {
     for (const s of [-1, 1]) {
-      box(roof, c, s * w * 0.25, w * 0.124, 0, w * 0.59 + 0.31, 0.245, d + 0.65).rotation.z = -s * 0.473
+      const slope = box(roof, c, s * w * 0.25, w * 0.124, 0, w * 0.59 + 0.31, 0.245, d + 0.65)
+      slope.rotation.z = -s * 0.473
+      slope.userData.surface = 'roofTile'
       const end = rod(roof, 0xbda486, 0, 0, s * d * 0.49, w * 0.5, 0.17, w * 0.25)
       end.rotation.x = Math.PI / 2
     }
     box(roof, 0x894c3c, 0.19 * w, w * 0.22, d * 0.23, 0.63, w * 0.32, 0.73)
-  } else box(roof, c, 0, 0, 0, w + 0.47, 0.49, d + 0.46)
+  } else box(roof, c, 0, 0, 0, w + 0.47, 0.49, d + 0.46).userData.surface = 'roofSheet'
   if (shed) return
   for (const { a, b, d } of edges) {
     const wall = group(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], angle(a, b), base)

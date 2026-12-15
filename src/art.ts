@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import type { Path, Point } from './geo'
+import { roofMaterial, wallMaterial, type RoofSurfaceKind } from './surfaces'
 
 let seed = 176
 export const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -115,20 +116,29 @@ export function batch(root: T.Group) {
       return
     }
     const pos = m.matrixWorld.elements
-    const key = `${m.geometry.id}:${Math.floor(pos[12] / 96)},${Math.floor(pos[14] / 96)}`
+    // Roofs carry a surface tag (world.ts's house()) so they land in their own bucket, textured
+    // separately from whatever else shares their geometry and cell (lamp posts, dormers, ...).
+    const surface = m.userData.surface as RoofSurfaceKind | undefined
+    const key = `${m.geometry.id}:${Math.floor(pos[12] / 96)},${Math.floor(pos[14] / 96)}:${surface ?? ''}`
     if (!groups.has(key)) groups.set(key, [])
     groups.get(key)!.push(m)
   })
   remove.forEach((m) => m.removeFromParent())
-  const material = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true })
-  for (const list of buildings.values()) {
-    const combined = new T.Mesh(mergeGeometries(list), material)
+  for (const [key, list] of buildings) {
+    // One shared plaster material per 96m cluster (art.ts/surfaces.ts: wallMaterial hashes the
+    // key), textured and tinted by this vertex-colour attribute via surfaces.ts.
+    const combined = new T.Mesh(mergeGeometries(list), wallMaterial(key))
     combined.castShadow = combined.receiveShadow = true
     root.add(combined)
   }
   for (const list of groups.values()) {
     if (list.length < 2) continue
-    const combined = new T.InstancedMesh(list[0].geometry, paint(0xffffff), list.length)
+    const surface = list[0].userData.surface as RoofSurfaceKind | undefined
+    const combined = new T.InstancedMesh(
+      list[0].geometry,
+      surface ? roofMaterial(surface) : paint(0xffffff),
+      list.length,
+    )
     list.forEach((m, i) => {
       combined.setMatrixAt(i, m.matrixWorld)
       combined.setColorAt(i, m.material.color)

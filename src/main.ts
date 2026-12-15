@@ -36,6 +36,7 @@ import { createReferenceShots, createFrameRateRun } from './measure'
 import { benchmarkGPU, createSettingsControl, loadPreset, savePreset, PRESETS, type Preset } from './presets'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
+import { initSurfaceLoader, streamSurfaces } from './surfaces'
 import { town } from './town'
 import { traffic, type Pose } from './traffic'
 import { world } from './world'
@@ -54,6 +55,7 @@ async function init() {
   const renderer = new WebGPURenderer({ canvas, antialias: true, alpha: false, forceWebGL })
   await renderer.init()
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2'
+  initSurfaceLoader(renderer)
   renderer.shadowMap.enabled = true
   renderer.shadowMap.type = T.PCFShadowMap
   renderer.toneMapping = T.AgXToneMapping
@@ -89,6 +91,7 @@ async function init() {
       sun.shadow.map?.dispose()
       sun.shadow.map = null
       resize()
+      void streamSurfaces(renderer, scene, camera, preset)
     },
   )
   const frameStats = new FrameStats()
@@ -97,6 +100,7 @@ async function init() {
   const shots = import.meta.env.DEV ? createReferenceShots() : undefined
   const benchRun = import.meta.env.DEV ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
+  void streamSurfaces(renderer, scene, camera, preset)
   const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio, input.rumble)

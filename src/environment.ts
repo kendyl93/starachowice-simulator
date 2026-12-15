@@ -17,6 +17,7 @@ import {
 } from 'three/tsl'
 import { rand, pick } from './art'
 import { inside, land, map, nearPath, solid, block, type Point } from './geo'
+import { groundMaterial } from './surfaces'
 
 export const sunlight = new T.Vector3(-0.38, 0.58, 0.89).normalize()
 export function texture(size: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -165,7 +166,7 @@ export function ground(g: T.Group) {
     ].map(([x, y]) => new T.Vector2(x, y)),
   )
   floor.holes.push(new T.Path(map.lake.map(([x, z]) => new T.Vector2(x, -z))))
-  const grass = grain('#838248', 0.14)
+  const grass = groundMaterial()
   const flat = new T.Mesh(new T.ShapeGeometry(floor).rotateX(-Math.PI / 2), grass)
   flat.receiveShadow = true
   g.add(flat)
