@@ -203,4 +203,9 @@ export async function batch(root: T.Group) {
   })
   empty.forEach((m) => m.removeFromParent())
   await bakeVertexAO(aoOccluders, aoTargets)
+  // Everything left is scenery that is never moved again: skip recomposing its local and
+  // world matrix every frame (root and its instanced/merged meshes alike all sit at identity).
+  root.traverse((o) => {
+    o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false
+  })
 }

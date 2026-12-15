@@ -1,7 +1,49 @@
 import * as T from 'three'
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { beam, box, cream, group, orange, rod } from './art'
 import { texture } from './environment'
 import { land, local, lowerY, upperY, type Point } from './geo'
+
+// Every character and the scooter are built from dozens of small box/oval/rod
+// meshes (one draw each), which is what WebGPURenderer's per-draw-call
+// uniform/shader-graph bookkeeping is most expensive at. `rig` folds a
+// group's own rigid, opaque, untextured Mesh children — one person's torso,
+// one wheel's tyre and rim — into a single vertex-coloured mesh, the same
+// way the pedestrian crowd already did (this just makes it everyone's
+// default). A textured or `userData.own` material (the hero's club-jersey
+// print) is left alone, and any nested Group (a joint that still needs to
+// rotate on its own, like a knee or a steering wheel) is untouched.
+const rigid = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 })
+export function rig(root: T.Object3D, material: T.MeshStandardMaterial = rigid) {
+  const parts = root.children.filter(
+    (c): c is T.Mesh =>
+      c instanceof T.Mesh &&
+      !c.material.transparent &&
+      !(c.material as T.MeshStandardMaterial).map &&
+      !c.material.userData.own,
+  )
+  if (parts.length < 2) return
+  const geos = parts.map((m) => {
+    m.updateMatrix()
+    const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix)
+    geo.deleteAttribute('uv')
+    const c = (m.material as T.MeshStandardMaterial).color
+    const tint = new Float32Array(geo.getAttribute('position').count * 3)
+    for (let j = 0; j < tint.length; j += 3) c.toArray(tint, j)
+    geo.setAttribute('color', new T.BufferAttribute(tint, 3))
+    root.remove(m)
+    return geo
+  })
+  const combined = new T.Mesh(mergeGeometries(geos), material)
+  combined.castShadow = combined.receiveShadow = true
+  root.add(combined)
+}
+// Every group in the tree that owns rigid Mesh children directly, merged one at a time.
+export function rigAll(root: T.Object3D, material?: T.MeshStandardMaterial) {
+  const owners: T.Object3D[] = []
+  root.traverse((o) => o.children.some((c) => c instanceof T.Mesh) && owners.push(o))
+  owners.forEach((g) => rig(g, material))
+}
 
 export const people: {
   name: string
@@ -674,6 +716,7 @@ export function character(scene: T.Scene, id = -1, wear: Partial<Look> = {}) {
     }
     return { leg, shin, foot, arm, elbow, s, shade }
   })
+  rigAll(root)
   root.scale.setScalar(look.height)
   return {
     root,
@@ -790,5 +833,6 @@ export function scooter(scene: T.Scene) {
   box(g, black, 0, 1.381, -0.49, 0.762, 0.046, 0.049)
   box(g, cream, 0, 1.31, -0.533, 0.083, 0.076, 0.019)
   for (const i of [-1, 1]) box(g, black, i * 0.309, 1.382, -0.49, 0.184, 0.058, 0.072)
+  rig(g) // the shadow blobs are transparent, so they're left out and still toggle independently
   return g
 }

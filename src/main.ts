@@ -9,6 +9,7 @@ import { group } from './art'
 import { gameAudio } from './audio'
 import { belfry } from './bells'
 import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
+import { createCarCamera } from './camera'
 import { captureSky, sunlight } from './environment'
 import { createInput } from './input'
 import {
@@ -103,7 +104,9 @@ async function init() {
   // Kept below 1 so the sky's IBL ambient stays secondary to the sun (the key
   // light) instead of flattening shadow contrast the way v1's flat hemi did.
   scene.environmentIntensity = 0.6
-  const camera = new T.PerspectiveCamera(54, 1, 0.09, 1750)
+  const BASE_FOV = 54
+  const camera = new T.PerspectiveCamera(BASE_FOV, 1, 0.09, 1750)
+  const carCam = createCarCamera()
   function resize() {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -171,9 +174,12 @@ async function init() {
   )
   const frameStats = new FrameStats()
   const stepResolution = dynamicResolution()
-  const devOverlay = import.meta.env.DEV ? createDevOverlay() : undefined
-  const shots = import.meta.env.DEV ? createReferenceShots() : undefined
-  const benchRun = import.meta.env.DEV ? createFrameRateRun() : undefined
+  // Dev builds always carry the quality-check routes; a production build only does with
+  // `VITE_MEASURE=1 npm run build`, so a plain build still strips them (street-view-playbook.md).
+  const MEASURE = import.meta.env.DEV || !!import.meta.env.VITE_MEASURE
+  const devOverlay = MEASURE ? createDevOverlay() : undefined
+  const shots = MEASURE ? createReferenceShots() : undefined
+  const benchRun = MEASURE ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
   const updateWorld = await world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)
@@ -481,6 +487,7 @@ async function init() {
       floor = car.floor()
       yaw = facing = car.yaw()
       speed = 0
+      carCam.entered(facing) // snap the chase/bonnet rig to the car instead of lagging in
       dashRev.style.setProperty('--redline', `${Math.round((car.redlineRpm() / car.maxRpm()) * 100)}%`)
       audio.radio(true) // Inside the tap: phones only start media from a gesture.
       audio.ping(520)
@@ -571,6 +578,7 @@ async function init() {
     if (a.enterExit) use()
     if (a.tune) tune()
     if (a.jump) jump()
+    if (a.cameraSwitch && car.driving()) carCam.switchMode()
     if (a.cinematic) toggleCinematic()
   }
   window.addEventListener('blur', () => {
@@ -716,19 +724,52 @@ async function init() {
     const shotSpot = shots?.spot()
     sun.target.position.set(shotSpot ? shotSpot[0] : x, floor, shotSpot ? shotSpot[1] : z)
     sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
-    const radius = car.driving() ? 7.6 : riding ? 5.6 : 4.52
-    const lift = car.driving() ? 1.95 : 1.36
-    let length = radius * Math.cos(pitch)
-    for (let d = 0.35; d < length; d += 0.2) {
-      const behind = offset(position, yaw, 0, -d)
-      if (solid(behind, 0.14) || land(behind) > floor + lift - 0.39 + Math.tan(pitch) * d) {
-        length = Math.max(0.18, d - 0.21)
-        break
+    // The car gets its own chase/bonnet rig (src/camera.ts); walking and the scooter keep the
+    // plain behind-the-player cam they've always had.
+    let length = 0
+    if (car.driving()) {
+      carCam.update(
+        camera,
+        BASE_FOV,
+        {
+          position,
+          floor,
+          facing,
+          speed: car.speed(),
+          yawRate: car.yawRate(),
+          accelX: car.accelX(),
+          accelY: car.accelY(),
+          pitch: car.pitch(),
+          roll: car.roll(),
+          shiftPulse: car.shiftPulse(),
+          impactPulse: car.impactPulse(),
+          bumpPulse: car.bumpPulse(),
+          bonnet: car.bonnetView(),
+          lookYaw: yaw,
+          lookPitch: pitch,
+          dragging,
+        },
+        frameDt,
+      )
+    } else {
+      if (camera.fov !== BASE_FOV) {
+        camera.fov = BASE_FOV
+        camera.updateProjectionMatrix()
       }
+      const radius = riding ? 5.6 : 4.52,
+        lift = 1.36
+      length = radius * Math.cos(pitch)
+      for (let d = 0.35; d < length; d += 0.2) {
+        const behind = offset(position, yaw, 0, -d)
+        if (solid(behind, 0.14) || land(behind) > floor + lift - 0.39 + Math.tan(pitch) * d) {
+          length = Math.max(0.18, d - 0.21)
+          break
+        }
+      }
+      const eye = offset(position, yaw, 0, -length)
+      camera.position.set(eye[0], floor + lift + height * 0.65 + Math.tan(pitch) * length, eye[1])
+      camera.rotation.set(-pitch, yaw, 0, 'YXZ')
     }
-    const eye = offset(position, yaw, 0, -length)
-    camera.position.set(eye[0], floor + lift + height * 0.65 + Math.tan(pitch) * length, eye[1])
-    camera.rotation.set(-pitch, yaw, 0, 'YXZ')
     camera.updateMatrixWorld()
     shots?.apply(camera, player.root, ride) // dev-only reference-shot override, before anything reads the camera
     player.root.visible = shots ? player.root.visible : length > 1.2 && !car.driving()
