@@ -28,6 +28,6 @@ Visual references: [City of Starachowice, Port Lubianka](https://starachowice.eu
 
 `relay/` is the multiplayer relay: one Cloudflare Worker with one Durable Object holding the room. It runs on Cloudflare's free plan.
 
-- Run it locally: `cd relay && npm install && npm run dev`, then start the game with `VITE_RELAY_URL=ws://localhost:8787/v1 npm run dev`.
+- Run it locally: `cd relay && npm install && npm run dev`, then start the game with `VITE_RELAY_URL=ws://localhost:8787/v2 npm run dev`.
 - Deploy it: `cd relay && npx wrangler login && npm run deploy`. If the address it prints changes, update `RELAY` in `src/relayRoom.ts`.
 - Allowed page origins are listed in `allowed` in `relay/src/index.ts`; add new ones there if the game moves.
