@@ -59,6 +59,9 @@ function sky(scene: T.Scene) {
   const material = new NodeMaterial()
   material.side = T.BackSide
   material.depthWrite = false
+  // At the sky sphere's 1500-unit radius, scene fog's exp2 falloff is already ~0: without this,
+  // the sky would render as almost pure fog colour, not its own gradient.
+  material.fog = false
   material.colorNode = Fn(() => {
     const d: any = normalize(positionLocal)
     const h: any = max(0.01, d.y)
