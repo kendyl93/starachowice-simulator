@@ -142,4 +142,9 @@ export function batch(root: T.Group) {
     if (m instanceof T.Group && m !== root && !m.children.length) empty.push(m)
   })
   empty.forEach((m) => m.removeFromParent())
+  // Everything left is scenery that is never moved again: skip recomposing its local and
+  // world matrix every frame (root and its instanced/merged meshes alike all sit at identity).
+  root.traverse((o) => {
+    o.matrixAutoUpdate = o.matrixWorldAutoUpdate = false
+  })
 }

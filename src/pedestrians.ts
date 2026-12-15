@@ -1,5 +1,4 @@
 import * as T from 'three'
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
 import { character, people } from './actors'
 import { fling, fly, gap, KNOCK, type Fling } from './car'
 import {
@@ -250,10 +249,9 @@ const onRoad = (p: Point) =>
   lanes.get(`${Math.floor(p[0] / 12)},${Math.floor(p[1] / 12)}`)?.some((s) => nearPath(p, s.path, s.r)) ??
   false
 
-// One character per pedestrian, each articulated part merged into a single
-// vertex-coloured mesh: about ten draws a person instead of forty. The look comes from `k` alone,
-// so walker `k` looks the same in every player's window.
-const cloth = new T.MeshStandardMaterial({ vertexColors: true, roughness: 0.94 })
+// One character per pedestrian. `character()` already folds each articulated part into a single
+// vertex-coloured mesh (src/actors.ts `rig`): about ten draws a person instead of forty. The look
+// comes from `k` alone, so walker `k` looks the same in every player's window.
 function dress(scene: T.Scene, k: number) {
   let seed = Math.imul(k + 1, 2654435761) >>> 0 || 1
   const rand = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296
@@ -285,28 +283,6 @@ function dress(scene: T.Scene, k: number) {
     height: (female ? 0.92 : 0.97) + rand() * 0.08 - (old ? 0.03 : 0),
     bags: old && female ? [any(jackets), any(jackets)] : undefined,
   })
-  const owners: T.Object3D[] = []
-  model.root.traverse((o) => o.children.some((c) => c instanceof T.Mesh) && owners.push(o))
-  for (const g of owners) {
-    const parts = g.children.filter(
-      (c): c is T.Mesh => c instanceof T.Mesh && !(c.material as T.Material).transparent,
-    )
-    if (!parts.length) continue
-    const geos = parts.map((m) => {
-      m.updateMatrix()
-      const geo = (m.geometry.index ? m.geometry.toNonIndexed() : m.geometry.clone()).applyMatrix4(m.matrix)
-      geo.deleteAttribute('uv')
-      const c = (m.material as T.MeshStandardMaterial).color
-      const tint = new Float32Array(geo.getAttribute('position').count * 3)
-      for (let j = 0; j < tint.length; j += 3) c.toArray(tint, j)
-      geo.setAttribute('color', new T.BufferAttribute(tint, 3))
-      g.remove(m)
-      return geo
-    })
-    const merged = new T.Mesh(mergeGeometries(geos), cloth)
-    merged.castShadow = merged.receiveShadow = true
-    g.add(merged)
-  }
   return { ...model, old, voice: id, k }
 }
 type Model = ReturnType<typeof dress>
