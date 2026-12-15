@@ -11,7 +11,9 @@ import { SETS } from './fetch-textures.mjs'
 const TOKTX = process.env.TOKTX || 'toktx'
 const RAW_DIR = path.resolve('.textures-raw')
 const OUT_DIR = path.resolve('public/textures')
-const SIZES = { 512: 512, '1k': 1024, '2k': 2048 }
+// High/Ultra share the 1k tier (see surfaces.ts's SIZE_FOR_PRESET) — no 2k tier today; add one
+// back here and in SIZE_FOR_PRESET if a higher tier is ever worth the extra download/VRAM.
+const SIZES = { 512: 512, '1k': 1024 }
 const MAPS = {
   albedo: { oetf: 'srgb', mode: 'etc1s' },
   normal: { oetf: 'linear', mode: 'uastc' },

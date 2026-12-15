@@ -76,7 +76,7 @@ function roads(g: T.Group) {
   }
   for (const p of map.parking) {
     const patch = surface(g, p, 0xffffff, 0.019)
-    patch.material = parkingMaterial()
+    ;(patch as T.Mesh).material = parkingMaterial()
     const pos = patch.geometry.getAttribute('position')
     for (let i = 0; i < pos.count; i++) pos.setY(i, land([pos.getX(i), pos.getZ(i)]))
   }

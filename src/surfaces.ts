@@ -1,8 +1,7 @@
 import * as T from 'three'
-import { WebGPURenderer } from 'three/webgpu'
+import { MeshStandardNodeMaterial, WebGPURenderer } from 'three/webgpu'
 import { KTX2Loader } from 'three/addons/loaders/KTX2Loader.js'
 import {
-  float,
   mix,
   mx_noise_float,
   normalWorld,
@@ -10,7 +9,6 @@ import {
   smoothstep,
   texture as textureNode,
   transformNormalToView,
-  triplanarTexture,
   vec3,
 } from 'three/tsl'
 import type { Preset } from './presets'
@@ -64,12 +62,9 @@ const SCALE: Record<SurfaceKind, number> = {
   roofSheet: 0.4,
   roofTile: 0.5,
 }
-const SIZE_FOR_PRESET: Record<Preset, '512' | '1k' | '2k'> = {
-  low: '512',
-  medium: '1k',
-  high: '2k',
-  ultra: '2k',
-}
+// No 2k tier: High/Ultra share the 1k set (an external host can add a 2k tier back later without
+// touching this file's shape — only this map and encode-textures.mjs would grow a size).
+const SIZE_FOR_PRESET: Record<Preset, '512' | '1k'> = { low: '512', medium: '1k', high: '1k', ultra: '1k' }
 // Nearest/most visible surfaces first, so the flat-colour -> textured swap starts with what the
 // player is already looking at (the spec's streaming-by-priority rule).
 const LOAD_ORDER: SurfaceKind[] = [
@@ -154,107 +149,141 @@ function onReady(kind: SurfaceKind, cb: (m: MapSet) => void) {
   waiting.get(kind)!.push(cb)
 }
 
-// Two world-space projections, picked per surface. Walls and roofs are code-built box geometry
-// with no meaningful UVs and faces on every axis, so they need the full 3-plane triplanar blend.
-// Ground and roads are near-flat (normal ~= up almost everywhere), so a single top-down sample is
-// visually the same for a third of the cost — measured with scripts' own `?benchrun`, the
-// all-triplanar first draft added ~9ms/frame here (well over budget); this got it back down.
-// `any`, as in environment.ts's sky(): TSL's node types don't track a Fn graph this deep.
-type Project = (tex: T.Texture, scale: number) => any
-const triplanar: Project = (tex, scale) =>
-  triplanarTexture(textureNode(tex), null, null, float(scale), positionWorld, normalWorld)
-const planar: Project = (tex, scale) => textureNode(tex, positionWorld.xz.mul(scale))
+// A 1x1 placeholder, so every material's colorNode/normalNode/roughnessNode is built exactly
+// once, synchronously, before the material is ever used. Swapping it out later for a real KTX2
+// texture is just a `.value` write on the same node (see `slot` below) — NOT a `material.colorNode
+// = ...` reassignment. That distinction matters: reassigning colorNode/normalNode after a material
+// has already rendered once needs `material.needsUpdate = true` to take effect, and that rebuild
+// silently breaks the material's shadow-receiving (confirmed by bisecting: a material that's never
+// rebuilt keeps correct shadows; the same material does not, with nothing else different). Building
+// the full node graph up front with a swappable placeholder sidesteps the rebuild entirely.
+function solidTexture(r: number, g: number, b: number, srgb: boolean) {
+  const tex = new T.DataTexture(new Uint8Array([r, g, b, 255]), 1, 1, T.RGBAFormat)
+  if (srgb) tex.colorSpace = T.SRGBColorSpace
+  tex.needsUpdate = true
+  return tex
+}
+const FLAT_NORMAL = solidTexture(128, 128, 255, false)
+const DEFAULT_ROUGHNESS = solidTexture(230, 230, 230, false)
+
+// `.sample(uv)` clones the node but keeps reading `.value` off the original (its `referenceNode`),
+// so writing `slot.set(tex)` below updates every sampled use of it at once, with no rebuild.
+type Slot = { node: any; set: (tex: T.Texture) => void }
+function slot(placeholder: T.Texture): Slot {
+  const node: any = textureNode(placeholder)
+  return { node, set: (tex) => (node.value = tex) }
+}
+
+// Ground and roads are near-flat (normal ~= up almost everywhere) and roof slopes in this game are
+// gentle, so a single top-down sample reads fine on all of them for a third the cost of a full
+// triplanar blend — measured with the repo's own `?benchrun`, an all-triplanar first draft added
+// ~9ms/frame here (well over budget).
+type Project = (base: Slot, scale: number) => any // `any`, as in environment.ts's sky(): TSL's node types don't track a Fn graph this deep.
+const planar: Project = (base, scale) => base.node.sample(positionWorld.xz.mul(scale))
 // Walls are vertical box faces, so their geometric normal never has a meaningful Y component —
-// the triplanar blend's Y-axis plane would always weight to ~0, so it's dropped here rather than
-// sampled and thrown away; one fewer fetch per map, on the surface with the most screen coverage.
-const biplanar: Project = (tex, scale) => {
+// biplanar (X- and Z-facing planes only) drops the always-zero third term, on the surface with the
+// most screen coverage.
+const biplanar: Project = (base, scale) => {
   const bf = normalWorld.abs().xz.toVar()
   const w = bf.div(bf.x.add(bf.y).max(0.0001))
-  return textureNode(tex, positionWorld.yz.mul(scale))
+  return base.node
+    .sample(positionWorld.yz.mul(scale))
     .mul(w.x)
-    .add(textureNode(tex, positionWorld.xy.mul(scale)).mul(w.y))
+    .add(base.node.sample(positionWorld.xy.mul(scale)).mul(w.y))
 }
 
-// Same decoded-normal sample at every triplanar axis (we reuse one texture for X/Y/Z), so a
-// correct per-axis tangent rotation would buy little here; box geometry is almost always
-// single-axis-dominant anyway (blending across axes only happens at slopes), so the sample is
-// just folded in as a world-space offset around the geometric normal.
-function bumpedNormal(project: Project, normalTex: T.Texture, scale: number) {
-  const offset = project(normalTex, scale).rgb.mul(2).sub(1)
-  return transformNormalToView(normalWorld.add(vec3(offset.x, offset.y, offset.z.sub(1))).normalize())
+// Top-down (planar) tangent frame: U=world X, V=world Z, so the normal map's R/G/B channels
+// perturb X/Z/Y respectively.
+function bumpedNormal(project: Project, normal: Slot, scale: number) {
+  const offset = project(normal, scale).rgb.mul(2).sub(1)
+  return transformNormalToView(normalWorld.add(vec3(offset.x, offset.z.sub(1), offset.y)).normalize())
 }
 
-function applySingle(material: T.MeshStandardMaterial, kind: SurfaceKind, project: Project) {
+function buildSingle(
+  color: number,
+  kind: SurfaceKind,
+  project: Project,
+  opts: { tint?: number; vertexColors?: boolean; flatShading?: boolean } = {},
+) {
+  const albedo = slot(solidTexture((color >> 16) & 255, (color >> 8) & 255, color & 255, true))
+  const normal = slot(FLAT_NORMAL)
+  const roughness = slot(DEFAULT_ROUGHNESS)
   const scale = SCALE[kind]
-  onReady(kind, ({ albedo, normal, roughness }) => {
-    material.colorNode = project(albedo, scale)
-    material.normalNode = bumpedNormal(project, normal, scale)
-    material.roughnessNode = project(roughness, scale).r
-    material.needsUpdate = true
+  const material = new MeshStandardNodeMaterial({ roughness: 1, ...opts })
+  const albedoNode = project(albedo, scale)
+  material.colorNode = opts.tint ? albedoNode.mul(opts.tint) : albedoNode
+  material.normalNode = bumpedNormal(project, normal, scale)
+  material.roughnessNode = project(roughness, scale).r
+  onReady(kind, (m) => {
+    albedo.set(m.albedo)
+    normal.set(m.normal)
+    roughness.set(m.roughness)
   })
+  return material
 }
 
 // Blends two sets' albedo by a large-scale world-space noise field (patches tens of metres
 // across), so neither tiles visibly from the air; normal/roughness stay on the base set to keep
-// this to 2 samples instead of 3. `patchScale` is the noise frequency, in cycles/metre.
-function applyBlended(
-  material: T.MeshStandardMaterial,
+// this to 2 samples instead of 3. `patchScale` is the noise frequency, in cycles/metre. Both
+// albedo placeholders start at `color` (the pre-load flat colour), so the blend is invisible until
+// the real textures arrive.
+function buildBlended(
+  color: number,
   base: SurfaceKind,
   variant: SurfaceKind,
   patchScale: number,
   project: Project,
+  tint?: number,
 ) {
-  const scale = SCALE[base]
-  onReady(base, (a) =>
-    onReady(variant, (b) => {
-      const w = smoothstep(-0.2, 0.2, mx_noise_float(positionWorld.xz.mul(patchScale)))
-      material.colorNode = mix(project(a.albedo, scale), project(b.albedo, SCALE[variant]), w)
-      material.normalNode = bumpedNormal(project, a.normal, scale)
-      material.roughnessNode = project(a.roughness, scale).r
-      material.needsUpdate = true
-    }),
-  )
-}
-
-// `color` is only ever seen before the real texture streams in (colorNode fully replaces it once
-// set) — picked to match the flat colour each surface used pre-R3, so the first frame looks the
-// same as today, per the spec's streaming rule.
-function surfaceMaterial(color: number) {
-  return new T.MeshStandardMaterial({ color, roughness: 1 })
+  const rgb: [number, number, number] = [(color >> 16) & 255, (color >> 8) & 255, color & 255]
+  const albedoBase = slot(solidTexture(...rgb, true))
+  const albedoVariant = slot(solidTexture(...rgb, true))
+  const normal = slot(FLAT_NORMAL)
+  const roughness = slot(DEFAULT_ROUGHNESS)
+  const scaleBase = SCALE[base]
+  const material = new MeshStandardNodeMaterial({ roughness: 1 })
+  const w = smoothstep(-0.2, 0.2, mx_noise_float(positionWorld.xz.mul(patchScale)))
+  const albedoNode = mix(project(albedoBase, scaleBase), project(albedoVariant, SCALE[variant]), w)
+  material.colorNode = tint ? albedoNode.mul(tint) : albedoNode
+  material.normalNode = bumpedNormal(project, normal, scaleBase)
+  material.roughnessNode = project(roughness, scaleBase).r
+  onReady(base, (m) => {
+    albedoBase.set(m.albedo)
+    normal.set(m.normal)
+    roughness.set(m.roughness)
+  })
+  onReady(variant, (m) => albedoVariant.set(m.albedo))
+  return material
 }
 
 // Singletons: one shared material per role, reused by every mesh of that role (ground tiles,
-// every cell's merged building walls, every cell's instanced roofs, ...). Reactive assignment
-// via onReady() above means it doesn't matter whether a mesh is built before or after its set
-// has streamed in — it gets textured the moment the set (and, for blends, both sets) are ready.
-const ground = surfaceMaterial(0x838248)
-applyBlended(ground, 'grass', 'dirt', 0.05, planar)
-
-const roadAsphalt = surfaceMaterial(0x5a5855)
-applyBlended(roadAsphalt, 'asphalt', 'asphaltWorn', 0.015, planar)
-const roadCycle = surfaceMaterial(0x9c6050)
-applySingle(roadCycle, 'pavers', planar)
-const roadFootpath = surfaceMaterial(0xb09d78)
-applySingle(roadFootpath, 'concrete', planar)
-const parking = surfaceMaterial(0x797570)
-applySingle(parking, 'kerb', planar)
+// every cell's merged building walls, every cell's instanced roofs, ...), built once up front (see
+// the comment on `solidTexture`) so streamed-in textures only ever update a texture `.value`, never
+// the material's node graph.
+const ground = buildBlended(0x838248, 'grass', 'dirt', 0.05, planar)
+// Real asphalt reads lighter than the old flat tint once lit; darkened back down for contrast
+// against pavements and kerbs (ambientCG's source photo is a sunnier grey than this game's asphalt).
+const roadAsphalt = buildBlended(0x5a5855, 'asphalt', 'asphaltWorn', 0.015, planar, 0.33)
+const roadCycle = buildSingle(0x9c6050, 'pavers', planar)
+const roadFootpath = buildSingle(0xb09d78, 'concrete', planar)
+const parking = buildSingle(0x797570, 'kerb', planar)
 
 // vertexColors carries the per-building/per-street tint (art.ts's batch() bakes each building's
-// picked colour into this attribute); flatShading matches the pre-R3 buildings material.
-const wallBase = () => new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 1 })
-const plasters = [wallBase(), wallBase(), wallBase()]
-applySingle(plasters[0], 'plaster1', biplanar)
-applySingle(plasters[1], 'plaster2', biplanar)
-applySingle(plasters[2], 'plaster3', biplanar)
+// picked colour into this attribute); flatShading matches the pre-R3 buildings material. White
+// base colour: vertex colour multiplies in regardless of colorNode, so white is the identity.
+const plasters = [
+  buildSingle(0xffffff, 'plaster1', biplanar, { vertexColors: true, flatShading: true }),
+  buildSingle(0xffffff, 'plaster2', biplanar, { vertexColors: true, flatShading: true }),
+  buildSingle(0xffffff, 'plaster3', biplanar, { vertexColors: true, flatShading: true }),
+]
 
-const roofs: Record<RoofSurfaceKind, T.MeshStandardMaterial> = {
-  // White: the instance colour (house()'s picked roof colour) multiplies in regardless of
-  // colorNode, same as the plasters' vertexColors above, so white is the identity fallback.
-  roofSheet: surfaceMaterial(0xffffff),
-  roofTile: surfaceMaterial(0xffffff),
+// White: the instance colour (house()'s picked roof colour) multiplies in regardless of colorNode,
+// same as the plasters above. Planar, like ground/roads: this game's roof slopes are gentle enough
+// that a top-down sample reads fine, and it's cheaper than the walls' own biplanar.
+const roofs: Record<RoofSurfaceKind, MeshStandardNodeMaterial> = {
+  roofSheet: buildSingle(0xffffff, 'roofSheet', planar),
+  roofTile: buildSingle(0xffffff, 'roofTile', planar),
 }
-applySingle(roofs.roofSheet, 'roofSheet', triplanar)
-applySingle(roofs.roofTile, 'roofTile', triplanar)
 
 export function groundMaterial() {
   return ground
