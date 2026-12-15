@@ -101,9 +101,11 @@ async function init() {
   // A fixed golden-hour sky doesn't move, so one PMREM capture at load time
   // covers ambient light and reflections for the whole session (spec Q9/R2).
   scene.environment = captureSky(renderer)
-  // Kept below 1 so the sky's IBL ambient stays secondary to the sun (the key
-  // light) instead of flattening shadow contrast the way v1's flat hemi did.
-  scene.environmentIntensity = 0.6
+  // Kept well below 1 so the sky's IBL ambient stays secondary to the sun (the key
+  // light): at 0.6 the ambient fill was lifting shadowed surfaces enough to wash out
+  // the sun's cast shadows (confirmed by dropping this to 0.15 and watching a crisp,
+  // dark shadow reappear under parked cars on Lelewela — review round 2).
+  scene.environmentIntensity = 0.4
   const BASE_FOV = 54
   const camera = new T.PerspectiveCamera(BASE_FOV, 1, 0.09, 1750)
   const carCam = createCarCamera()
@@ -134,6 +136,29 @@ async function init() {
     const r = cfg.shadowRadius
     Object.assign(sun.shadow.camera, { top: r, bottom: -r, left: -r, right: r, near: 0.4, far: cfg.shadowFar })
     sun.shadow.camera.updateProjectionMatrix()
+  }
+  // `sunlight` is a fixed direction (the sky never moves), so a world-space right/up
+  // basis for the shadow camera can be built once and reused every frame.
+  const shadowUp = Math.abs(sunlight.y) > 0.999 ? new T.Vector3(1, 0, 0) : new T.Vector3(0, 1, 0)
+  const shadowRight = new T.Vector3().crossVectors(sunlight, shadowUp).normalize()
+  shadowUp.crossVectors(shadowRight, sunlight).normalize()
+  // The shadow box follows the player every frame; without snapping, sub-texel jitter in
+  // its position makes the shadow map resample at a different offset each frame, so the
+  // shadow visibly swims/shimmers as you walk. Rounding the target to whole texels (in the
+  // shadow camera's own right/up axes, not world axes) keeps each texel mapped to the same
+  // world spot between frames.
+  function moveSunTo(x: number, y: number, z: number, texel: number) {
+    const rightDist = x * shadowRight.x + y * shadowRight.y + z * shadowRight.z
+    const upDist = x * shadowUp.x + y * shadowUp.y + z * shadowUp.z
+    const forwardDist = x * sunlight.x + y * sunlight.y + z * sunlight.z
+    const sr = Math.round(rightDist / texel) * texel
+    const su = Math.round(upDist / texel) * texel
+    sun.target.position.set(
+      shadowRight.x * sr + shadowUp.x * su + sunlight.x * forwardDist,
+      shadowRight.y * sr + shadowUp.y * su + sunlight.y * forwardDist,
+      shadowRight.z * sr + shadowUp.z * su + sunlight.z * forwardDist,
+    )
+    sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
   }
   configureShadows(PRESETS[preset])
   let pipeline: RenderPipeline | undefined
@@ -722,8 +747,13 @@ async function init() {
       ride.rotation.y = yaw
     }
     const shotSpot = shots?.spot()
-    sun.target.position.set(shotSpot ? shotSpot[0] : x, floor, shotSpot ? shotSpot[1] : z)
-    sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
+    const cfg = PRESETS[preset]
+    moveSunTo(
+      shotSpot ? shotSpot[0] : x,
+      floor,
+      shotSpot ? shotSpot[1] : z,
+      (2 * cfg.shadowRadius) / cfg.shadowMapSize,
+    )
     // The car gets its own chase/bonnet rig (src/camera.ts); walking and the scooter keep the
     // plain behind-the-player cam they've always had.
     let length = 0
