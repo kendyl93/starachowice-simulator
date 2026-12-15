@@ -95,6 +95,32 @@ function normalizeForMerge(geos: T.BufferGeometry[]) {
   }
   return flat
 }
+// A mirrored node (negative-determinant transform, e.g. the van's right-side wheels reusing the
+// left wheel mesh) flips normals correctly under applyMatrix4, but leaves triangle winding
+// unreversed — three.js normally corrects that per-Mesh at render time from the object's own
+// matrix, which no longer exists once the geometry is baked flat into a shared InstancedMesh.
+function reverseWinding(geo: T.BufferGeometry) {
+  const index = geo.getIndex()
+  if (index) {
+    const arr = index.array.slice()
+    for (let i = 0; i < arr.length; i += 3) [arr[i + 1], arr[i + 2]] = [arr[i + 2], arr[i + 1]]
+    geo.setIndex(new T.BufferAttribute(arr, 1))
+    return geo
+  }
+  for (const name in geo.attributes) {
+    const attr = geo.getAttribute(name) as T.BufferAttribute
+    const { array, itemSize } = attr
+    for (let i = 0; i < attr.count; i += 3) {
+      for (let j = 0; j < itemSize; j++) {
+        const a = (i + 1) * itemSize + j,
+          b = (i + 2) * itemSize + j
+        ;[array[a], array[b]] = [array[b], array[a]]
+      }
+    }
+    attr.needsUpdate = true
+  }
+  return geo
+}
 const carGeometry = new Map<VehicleType, [T.Material, T.BufferGeometry][]>()
 function carGroups(type: VehicleType) {
   if (!carGeometry.has(type)) {
@@ -103,7 +129,16 @@ function carGroups(type: VehicleType) {
     const byMaterial = new Map<T.Material, T.BufferGeometry[]>()
     template.traverse((m) => {
       if (!(m instanceof T.Mesh)) return
-      const geo = (m.geometry as T.BufferGeometry).clone().applyMatrix4(m.matrixWorld)
+      // glTF geometry from scripts/cars/build.mjs keeps POSITION/NORMAL quantized as normalized
+      // int8/int16 attributes (KHR_mesh_quantization) for compact GPU memory. applyMatrix4() reads
+      // those correctly (denormalized), but writes the real-world-scale result straight back into
+      // the same integer buffer, which can only hold [-1, 1] — silently truncating every vertex.
+      // Dequantize to plain float32 first so the bake has somewhere real to write the result.
+      const geo = (m.geometry as T.BufferGeometry).clone()
+      for (const name in geo.attributes)
+        geo.setAttribute(name, toFloat32(geo.getAttribute(name) as T.BufferAttribute))
+      geo.applyMatrix4(m.matrixWorld)
+      if (m.matrixWorld.determinant() < 0) reverseWinding(geo)
       const mat = m.material as T.Material
       if (!byMaterial.has(mat)) byMaterial.set(mat, [])
       byMaterial.get(mat)!.push(geo)
