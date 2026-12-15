@@ -147,8 +147,17 @@ const limits: Record<string, number> = {
 }
 type Edge = { to: number; lane: number; limit: number }
 // Shared by AI cars and the player's cars, driven or left in the street. Half length and
-// width default to a car's.
-export type Pose = { x: number; z: number; yaw: number; speed: number; len?: number; wid?: number }
+// width default to a car's. `kind` (a carKinds index, or carKinds.length + a bus model) rides
+// along so the audio side (trafficSound.ts) can pick an engine character for the nearest cars.
+export type Pose = {
+  x: number
+  z: number
+  yaw: number
+  speed: number
+  len?: number
+  wid?: number
+  kind?: number
+}
 // A ZEC line run: lane points right of the OSM route, their arc lengths, and where it stops.
 type Run = { ref: string; to: string; pts: Point[]; acc: number[]; stops: number[]; then: Run[] }
 type Bus = { run: Run; model: number; next: number; dwell: number; look: T.Object3D }

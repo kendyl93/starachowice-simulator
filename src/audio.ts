@@ -1,5 +1,5 @@
 import { clip } from './voices'
-import { carSound } from './carSound'
+import { carSound, type DriveSound } from './carSound'
 import { scooterSound } from './scooterSound'
 import { trafficSound } from './trafficSound'
 import { churchBells } from './bells'
@@ -76,10 +76,10 @@ export function gameAudio(button: HTMLElement) {
   }
 
   // Every frame at the wheel; rpm 0 switches the engine off.
-  function car(rpm: number, load: number, speed: number) {
+  function car(rpm: number, load: number, speed: number, dyn?: DriveSound) {
     if (!ctx || !audible()) return
     if (rpm) engine ??= carSound(ctx)
-    engine?.(rpm, load, speed)
+    engine?.(rpm, load, speed, dyn)
   }
   // Every frame: AI cars nearest first, heard from the camera. No cars fades them all out.
   type Car = Parameters<ReturnType<typeof trafficSound>>[0][number]
@@ -95,6 +95,10 @@ export function gameAudio(button: HTMLElement) {
   }
   function thud(strength: number, pitch?: number) {
     if (ctx && audible()) engine?.thud(strength, pitch)
+  }
+  // A kerb climb or a hard suspension jolt — distinct from `thud`'s collision bang.
+  function bump(strength: number) {
+    if (ctx && audible()) engine?.bump(strength)
   }
 
   // Ambient: call every frame with the player's distance to the church.
@@ -241,6 +245,7 @@ export function gameAudio(button: HTMLElement) {
     radioOn: tuner.playing,
     station: tuner.label,
     thud,
+    bump,
     speak,
     place,
     silence,
