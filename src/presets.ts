@@ -7,15 +7,61 @@ export type PresetConfig = {
   shadowMapSize: number
   cellDrawDistance: number
   targetFrameMs: number
+  // R2: 0 cascades means no CSM at all (the plain single ±29m shadow box from R1).
+  cascades: number
+  shadowFar: number
+  gtao: boolean
+  gtaoSamples: number
+  bloom: boolean
 }
 
 // Medium matches v1's old hardcoded numbers (1.6 cap, 2048 shadows, 690 draw
 // distance), so it is a performance no-op until a later PR raises the bar.
 export const PRESETS: Record<Preset, PresetConfig> = {
-  low: { pixelRatioCap: 1, shadowMapSize: 1024, cellDrawDistance: 450, targetFrameMs: 33 },
-  medium: { pixelRatioCap: 1.6, shadowMapSize: 2048, cellDrawDistance: 690, targetFrameMs: 16.6 },
-  high: { pixelRatioCap: 2, shadowMapSize: 3072, cellDrawDistance: 950, targetFrameMs: 16.6 },
-  ultra: { pixelRatioCap: 3, shadowMapSize: 4096, cellDrawDistance: 1300, targetFrameMs: 16.6 },
+  low: {
+    pixelRatioCap: 1,
+    shadowMapSize: 1024,
+    cellDrawDistance: 450,
+    targetFrameMs: 33,
+    cascades: 0,
+    shadowFar: 130,
+    gtao: false,
+    gtaoSamples: 8,
+    bloom: false,
+  },
+  medium: {
+    pixelRatioCap: 1.6,
+    shadowMapSize: 1536,
+    cellDrawDistance: 690,
+    targetFrameMs: 16.6,
+    cascades: 2,
+    shadowFar: 420,
+    gtao: true,
+    gtaoSamples: 8,
+    bloom: true,
+  },
+  high: {
+    pixelRatioCap: 2,
+    shadowMapSize: 2048,
+    cellDrawDistance: 950,
+    targetFrameMs: 16.6,
+    cascades: 3,
+    shadowFar: 600,
+    gtao: true,
+    gtaoSamples: 16,
+    bloom: true,
+  },
+  ultra: {
+    pixelRatioCap: 3,
+    shadowMapSize: 2048,
+    cellDrawDistance: 1300,
+    targetFrameMs: 16.6,
+    cascades: 4,
+    shadowFar: 800,
+    gtao: true,
+    gtaoSamples: 24,
+    bloom: true,
+  },
 }
 const ORDER: Preset[] = ['low', 'medium', 'high', 'ultra']
 const STORAGE_KEY = 'lubianka-preset'

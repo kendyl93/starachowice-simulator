@@ -1,12 +1,16 @@
 import './style.css'
 import * as T from 'three'
-import { WebGPURenderer } from 'three/webgpu'
+import { RenderPipeline, WebGPURenderer } from 'three/webgpu'
+import { mrt, normalView, output, pass } from 'three/tsl'
+import { CSMShadowNode } from 'three/addons/csm/CSMShadowNode.js'
+import { ao } from 'three/addons/tsl/display/GTAONode.js'
+import { bloom } from 'three/addons/tsl/display/BloomNode.js'
 import { character, people, scooter } from './actors'
 import { group } from './art'
 import { gameAudio } from './audio'
 import { belfry } from './bells'
 import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
-import { sunlight } from './environment'
+import { captureSky, sunlight } from './environment'
 import { createInput } from './input'
 import {
   angle,
@@ -33,7 +37,15 @@ import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
 import { createDevOverlay, dynamicResolution, FrameStats } from './perf'
 import { createReferenceShots, createFrameRateRun } from './measure'
-import { benchmarkGPU, createSettingsControl, loadPreset, savePreset, PRESETS, type Preset } from './presets'
+import {
+  benchmarkGPU,
+  createSettingsControl,
+  loadPreset,
+  savePreset,
+  PRESETS,
+  type Preset,
+  type PresetConfig,
+} from './presets'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
 import { town } from './town'
@@ -55,7 +67,7 @@ async function init() {
   await renderer.init()
   const backend = (renderer.backend as { isWebGPUBackend?: boolean }).isWebGPUBackend ? 'webgpu' : 'webgl2'
   renderer.shadowMap.enabled = true
-  renderer.shadowMap.type = T.PCFShadowMap
+  renderer.shadowMap.type = T.VSMShadowMap // soft-edged, and cheap across several CSM cascades
   renderer.toneMapping = T.AgXToneMapping
   renderer.toneMappingExposure = 1.6
 
@@ -63,6 +75,9 @@ async function init() {
   savePreset(preset)
   let renderScale = 1
   const scene = new T.Scene()
+  // A fixed golden-hour sky doesn't move, so one PMREM capture at load time
+  // covers ambient light and reflections for the whole session (spec Q9/R2).
+  scene.environment = captureSky(renderer)
   const camera = new T.PerspectiveCamera(54, 1, 0.09, 1750)
   function resize() {
     camera.aspect = innerWidth / innerHeight
@@ -70,24 +85,76 @@ async function init() {
     const cap = Math.min(devicePixelRatio, PRESETS[preset].pixelRatioCap, 2000 / innerWidth)
     renderer.setPixelRatio(cap * renderScale)
     renderer.setSize(innerWidth, innerHeight, false)
+    if (csm?.camera) csm.updateFrustums()
   }
-  resize()
-  window.addEventListener('resize', resize)
-  scene.add(new T.HemisphereLight(0xfff4ee, 0xc8af91, 1.32))
-  const sun = new T.DirectionalLight(0xffd59b, 2.48)
+  // Toned down from v1/R1's flat ambient now that the sky env map carries real
+  // ambient colour and reflections; the sun stays the main driver of exposure.
+  const hemi = new T.HemisphereLight(0xfff4ee, 0xc8af91, 0.55)
+  scene.add(hemi)
+  const sun = new T.DirectionalLight(0xffd59b, 2.2)
   sun.castShadow = true
-  sun.shadow.mapSize.set(PRESETS[preset].shadowMapSize, PRESETS[preset].shadowMapSize)
-  Object.assign(sun.shadow.camera, { top: 29, bottom: -29, left: -29, right: 29, near: 0.4, far: 130 })
   sun.shadow.normalBias = 0.025
   sun.shadow.bias = -0.00018
+  sun.shadow.radius = 3.5 // VSM blur radius: soft golden-hour shadow edges
+  sun.shadow.blurSamples = 12
   scene.add(sun, sun.target)
+  let csm: CSMShadowNode | undefined
+  // `DirectionalLightShadow.shadowNode` is how three's own CSM example swaps in a
+  // custom shadow node; it isn't in the stock typings, hence the cast (see the
+  // similar note on TSL graphs in environment.ts).
+  const shadowHost = sun.shadow as unknown as { shadowNode: CSMShadowNode | undefined }
+  // Low keeps R1's plain single ±29m shadow box (cheapest path, and the vertex-AO
+  // bake is its fallback for everything farther out); Medium+ get cascades reaching
+  // across the town instead.
+  function configureShadows(cfg: PresetConfig) {
+    csm?.dispose()
+    csm = undefined
+    sun.shadow.map?.dispose()
+    sun.shadow.map = null
+    // Must be `undefined`, not `null`: AnalyticLightNode only falls back to the
+    // standard shadow node when this is strictly `undefined` (`null` bakes a
+    // literal null into the shader and breaks every lit material).
+    shadowHost.shadowNode = undefined
+    sun.shadow.mapSize.set(cfg.shadowMapSize, cfg.shadowMapSize)
+    if (cfg.cascades > 0) {
+      csm = new CSMShadowNode(sun, { cascades: cfg.cascades, maxFar: cfg.shadowFar, mode: 'practical' })
+      shadowHost.shadowNode = csm
+    } else {
+      Object.assign(sun.shadow.camera, { top: 29, bottom: -29, left: -29, right: 29, near: 0.4, far: 130 })
+      sun.shadow.camera.updateProjectionMatrix()
+    }
+  }
+  configureShadows(PRESETS[preset])
+  let pipeline: RenderPipeline | undefined
+  // GTAO (half-res, the low-end fallback is the vertex-AO bake in art.ts/ao.ts) and a
+  // subtle bloom confined to the sun glow and bright highlights; both off on Low.
+  // TSL's generic types don't track a graph built up like this (see environment.ts);
+  // `any` keeps this function's own signature strict while not fighting the builder.
+  function configurePipeline(cfg: PresetConfig) {
+    pipeline?.dispose()
+    pipeline = undefined
+    if (!cfg.gtao && !cfg.bloom) return
+    const scenePass = pass(scene, camera)
+    scenePass.setMRT(mrt({ output, normal: normalView }))
+    let color: any = scenePass.getTextureNode('output')
+    if (cfg.gtao) {
+      const aoPass = ao(scenePass.getTextureNode('depth'), scenePass.getTextureNode('normal'), camera)
+      aoPass.resolutionScale = 0.5
+      aoPass.samples.value = cfg.gtaoSamples
+      color = color.mul(aoPass.getTextureNode())
+    }
+    if (cfg.bloom) color = color.add(bloom(color, 0.35, 0.3, 1.3))
+    pipeline = new RenderPipeline(renderer, color)
+  }
+  configurePipeline(PRESETS[preset])
+  resize()
+  window.addEventListener('resize', resize)
   createSettingsControl(
     () => preset,
     (next) => {
       preset = next
-      sun.shadow.mapSize.set(PRESETS[preset].shadowMapSize, PRESETS[preset].shadowMapSize)
-      sun.shadow.map?.dispose()
-      sun.shadow.map = null
+      configureShadows(PRESETS[preset])
+      configurePipeline(PRESETS[preset])
       resize()
     },
   )
@@ -97,7 +164,7 @@ async function init() {
   const shots = import.meta.env.DEV ? createReferenceShots() : undefined
   const benchRun = import.meta.env.DEV ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
-  const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
+  const updateWorld = await world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio, input.rumble)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
@@ -663,7 +730,8 @@ async function init() {
       label(targetMarker, p, level + 2.44, true)
     }
     online.update(elapsed, frameDt, camera)
-    renderer.render(scene, camera)
+    if (pipeline) pipeline.render()
+    else renderer.render(scene, camera)
   }
   // Pedestrians and traffic, on their own clock: in multiplayer the world keeper keeps them going
   // for everyone even while its own game is paused.

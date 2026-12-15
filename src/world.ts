@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { batch, box, cream, dark, group, pick, rod, sign, surface } from './art'
+import { batch, bevel, box, cream, dark, group, pick, rod, sign, surface } from './art'
 import { angle, distance, land, map, obstruct, offset, type Point, type Building } from './geo'
 import { atmosphere, ground, woods, grain } from './environment'
 import { waterfront, yacht } from './waterfront'
@@ -109,12 +109,12 @@ function house(g: T.Group, building: Building) {
   const roof = group(g, center, yaw, base + h)
   if (!shed && w < 17 && d < 26) {
     for (const s of [-1, 1]) {
-      box(roof, c, s * w * 0.25, w * 0.124, 0, w * 0.59 + 0.31, 0.245, d + 0.65).rotation.z = -s * 0.473
+      bevel(roof, c, s * w * 0.25, w * 0.124, 0, w * 0.59 + 0.31, 0.245, d + 0.65).rotation.z = -s * 0.473
       const end = rod(roof, 0xbda486, 0, 0, s * d * 0.49, w * 0.5, 0.17, w * 0.25)
       end.rotation.x = Math.PI / 2
     }
     box(roof, 0x894c3c, 0.19 * w, w * 0.22, d * 0.23, 0.63, w * 0.32, 0.73)
-  } else box(roof, c, 0, 0, 0, w + 0.47, 0.49, d + 0.46)
+  } else bevel(roof, c, 0, 0, 0, w + 0.47, 0.49, d + 0.46)
   if (shed) return
   for (const { a, b, d } of edges) {
     const wall = group(g, [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], angle(a, b), base)
@@ -147,7 +147,10 @@ function neighborhoods(scene: T.Scene, drawDistance: () => number) {
       if (d < range && !cell.model) {
         const tile = group(scene)
         for (const building of cell.buildings) if (!estateBuilding(tile, building)) house(tile, building)
-        batch(tile)
+        // Geometry shows immediately; the vertex-AO bake (see art.ts/ao.ts) refines its
+        // colours a moment later, spread across frames, so a cell streaming in while
+        // driving never costs one long frame.
+        void batch(tile)
         cell.model = tile
       }
       if (cell.model) cell.model.visible = d < range
@@ -169,7 +172,7 @@ function parkedCars() {
   }
 }
 
-export function world(scene: T.Scene, drawDistance: () => number) {
+export async function world(scene: T.Scene, drawDistance: () => number) {
   const updateSky = atmosphere(scene)
   const staticWorld = group(scene)
   ground(staticWorld)
@@ -180,7 +183,7 @@ export function world(scene: T.Scene, drawDistance: () => number) {
   food(staticWorld)
   streetFurniture(staticWorld)
   woods(staticWorld)
-  batch(staticWorld)
+  await batch(staticWorld)
   const boats = [
     yacht(scene, [-169, 16], 1.64, 0x263c5b),
     yacht(scene, [-159, 15.1], 1.64, 0x893535),

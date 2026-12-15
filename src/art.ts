@@ -1,5 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
+import { bakeVertexAO, type AOTarget } from './ao'
 import type { Path, Point } from './geo'
 
 let seed = 176
@@ -8,15 +9,39 @@ export const pick = <T>(list: T[]) => list[Math.floor(rand() * list.length)]
 export const dark = 0x203146
 export const cream = 0xfff3d6
 export const orange = 0xff5623
-const paints = new Map<number, T.MeshStandardMaterial>()
-function paint(color: number) {
-  if (!paints.has(color))
-    paints.set(color, new T.MeshStandardMaterial({ color, flatShading: true, roughness: 0.94 }))
-  return paints.get(color)!
+const paints = new Map<string, T.MeshStandardMaterial>()
+// Flat for boxes, so corners stay crisp; smooth for anything curved or chamfered,
+// so the new lighting (CSM, env map) reads it as rounded rather than faceted.
+function paint(color: number, smooth = false) {
+  const key = `${smooth}:${color}`
+  if (!paints.has(key))
+    paints.set(key, new T.MeshStandardMaterial({ color, flatShading: !smooth, roughness: 0.94 }))
+  return paints.get(key)!
 }
 const cube = new T.BoxGeometry()
 const ball = new T.DodecahedronGeometry(1)
 const cylinder = new T.CylinderGeometry(1, 1, 1, 10)
+// A unit box with its 4 vertical corners chamfered, for building-scale bevels
+// (roof slabs, corners) where a hard 45° facet is cheap and reads well at a
+// distance; cheaper and more batch-friendly than RoundedBoxGeometry's fillets.
+function chamferedBox(cut: number): T.BufferGeometry {
+  const s = 0.5
+  const shape = new T.Shape(
+    [
+      [s - cut, -s],
+      [s, -s + cut],
+      [s, s - cut],
+      [s - cut, s],
+      [-s + cut, s],
+      [-s, s - cut],
+      [-s, -s + cut],
+      [-s + cut, -s],
+    ].map(([x, y]) => new T.Vector2(x, y)),
+  )
+  const geo = new T.ExtrudeGeometry(shape, { depth: 1, bevelEnabled: false }).rotateX(-Math.PI / 2)
+  geo.center()
+  return geo
+}
 export function group(parent: T.Object3D, [x, z]: Point = [0, 0], yaw = 0, y = 0) {
   const g = new T.Group()
   g.position.set(x, y, z)
@@ -24,23 +49,49 @@ export function group(parent: T.Object3D, [x, z]: Point = [0, 0], yaw = 0, y = 0
   parent.add(g)
   return g
 }
-export function mesh(parent: T.Object3D, geometry: T.BufferGeometry, c: number, x = 0, y = 0, z = 0) {
-  const m = new T.Mesh(geometry, paint(c))
+export function mesh(
+  parent: T.Object3D,
+  geometry: T.BufferGeometry,
+  c: number,
+  x = 0,
+  y = 0,
+  z = 0,
+  smooth = false,
+) {
+  const m = new T.Mesh(geometry, paint(c, smooth))
   m.position.set(x, y, z)
   m.castShadow = m.receiveShadow = true
   parent.add(m)
   return m
 }
-function part(shape: T.BufferGeometry) {
+function part(shape: T.BufferGeometry, smooth = false) {
   return (g: T.Object3D, c: number, x: number, y: number, z: number, w: number, h: number, d = w) => {
-    const m = mesh(g, shape, c, x, y, z)
+    const m = mesh(g, shape, c, x, y, z, smooth)
     m.scale.set(w, h, d)
     return m
   }
 }
 export const box = part(cube),
-  oval = part(ball),
-  rod = part(cylinder)
+  oval = part(ball, true),
+  rod = part(cylinder, true)
+// Unlike box/oval/rod, this builds a fresh geometry per call rather than sharing
+// one: it is an ExtrudeGeometry, and batch() merges those (building walls, via
+// surface()) by baking each mesh's own world matrix into its geometry in place,
+// which would corrupt a shared buffer used at several different scales.
+export function bevel(
+  g: T.Object3D,
+  c: number,
+  x: number,
+  y: number,
+  z: number,
+  w: number,
+  h: number,
+  d = w,
+) {
+  const m = mesh(g, chamferedBox(0.16), c, x, y, z)
+  m.scale.set(w, h, d)
+  return m
+}
 export function beam(
   g: T.Object3D,
   c: number,
@@ -92,7 +143,7 @@ export function sign(
 }
 
 // Keep the modelling helpers simple, then instance repeated shapes by neighbourhood.
-export function batch(root: T.Group) {
+export async function batch(root: T.Group) {
   root.updateMatrixWorld(true)
   const groups = new Map<string, T.Mesh<T.BufferGeometry, T.MeshStandardMaterial>[]>()
   const buildings = new Map<string, T.BufferGeometry[]>()
@@ -121,10 +172,19 @@ export function batch(root: T.Group) {
   })
   remove.forEach((m) => m.removeFromParent())
   const material = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true })
+  const aoOccluders: T.BufferGeometry[] = [],
+    aoTargets: AOTarget[] = []
   for (const list of buildings.values()) {
-    const combined = new T.Mesh(mergeGeometries(list), material)
+    const geo = mergeGeometries(list)
+    const combined = new T.Mesh(geo, material)
     combined.castShadow = combined.receiveShadow = true
     root.add(combined)
+    aoOccluders.push(geo)
+    aoTargets.push({
+      position: geo.getAttribute('position') as T.BufferAttribute,
+      normal: geo.getAttribute('normal') as T.BufferAttribute,
+      color: geo.getAttribute('color') as T.BufferAttribute,
+    })
   }
   for (const list of groups.values()) {
     if (list.length < 2) continue
@@ -142,4 +202,5 @@ export function batch(root: T.Group) {
     if (m instanceof T.Group && m !== root && !m.children.length) empty.push(m)
   })
   empty.forEach((m) => m.removeFromParent())
+  await bakeVertexAO(aoOccluders, aoTargets)
 }
