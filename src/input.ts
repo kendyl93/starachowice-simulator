@@ -13,6 +13,7 @@ export type Action =
   | 'help'
   | 'pause'
   | 'chat'
+  | 'cinematic'
 const ACTIONS: Action[] = [
   'interact',
   'enterExit',
@@ -24,6 +25,7 @@ const ACTIONS: Action[] = [
   'help',
   'pause',
   'chat',
+  'cinematic',
 ]
 const KEY_ACTIONS: Record<string, Action> = {
   KeyF: 'interact',
@@ -36,7 +38,10 @@ const KEY_ACTIONS: Record<string, Action> = {
   KeyH: 'help',
   Escape: 'pause',
   KeyT: 'chat',
+  KeyV: 'cinematic',
 }
+// No single free button is left for this, so it's a combo: both stick clicks together.
+const CINEMATIC_COMBO = [10, 11]
 // Standard gamepad mapping. Triggers and the handbrake and sprint buttons are read as levels
 // below, not through this edge table.
 const BUTTON_ACTIONS: Partial<Record<number, Action>> = {
@@ -113,6 +118,7 @@ export function createInput() {
   const heldKeys = new Set<string>()
   const pending = new Set<Action>()
   const buttonWasDown = new Map<number, boolean>()
+  let comboWasDown = false
 
   // The touch stick: steers and pedals a car with the curve below, or, outside a car, buckets
   // into the same four directions WASD would give so walking feels identical either way.
@@ -260,6 +266,9 @@ export function createInput() {
       if (down && !buttonWasDown.get(index)) pending.add(action)
       buttonWasDown.set(index, down)
     }
+    const comboDown = !!gp && CINEMATIC_COMBO.every((i) => gp.buttons[i]?.pressed)
+    if (comboDown && !comboWasDown) pending.add('cinematic')
+    comboWasDown = comboDown
     for (const a of ACTIONS) state.actions[a] = pending.has(a)
     pending.clear()
   }
