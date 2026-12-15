@@ -2,6 +2,7 @@ import * as T from 'three'
 import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
 import { addStoop, angle, block, distance, land, map, offset, seats, type Building, type Point } from './geo'
 import { texture } from './environment'
+import { prop } from './props'
 import shopBoard from './lelewela-3a.webp'
 
 const slate = 0x553837,
@@ -378,7 +379,17 @@ function approach(g: T.Group, stair: Stair, yaw: number, index: number) {
   addStoop(door, yaw)
   // Green lawn between the paving, down to the street footway.
   const toKerb = (x: number) => driveLength(door, yaw, x) + 0.7
-  surface(bay, [[-stair.left, 0.6], [stair.right, 0.6], [stair.right, -toKerb(stair.right)], [-stair.left, -toKerb(-stair.left)]], lawn, 0.02)
+  surface(
+    bay,
+    [
+      [-stair.left, 0.6],
+      [stair.right, 0.6],
+      [stair.right, -toKerb(stair.right)],
+      [-stair.left, -toKerb(-stair.left)],
+    ],
+    lawn,
+    0.02,
+  )
   // Planting beside the path and the ramp: round shrubs, thuja, the odd plum tree.
   for (const s of [-1, 1]) {
     shrub(bay, s * 1.75, -3.6, 0.5, index + (s + 1))
@@ -434,13 +445,8 @@ function approach(g: T.Group, stair: Stair, yaw: number, index: number) {
     const along = Math.max(4.27, -dx * Math.sin(dir) - dz * Math.cos(dir))
     const spot = offset(door, dir, side * Math.max(1.3, Math.abs(cross)), along)
     const seatYaw = dir + (side * Math.PI) / 2
-    const seat = group(g, spot, seatYaw, land(spot))
-    for (const s of [-1, 1]) {
-      box(seat, 0x232326, s * 0.58, 0.24, 0, 0.075, 0.475, 0.52)
-      box(seat, 0x232326, s * 0.58, 0.663, 0.214, 0.062, 0.562, 0.058)
-    }
-    for (let i = 0; i < 4; i++) box(seat, 0x8d4e2c, 0, 0.478, 0.123 * i - 0.191, 1.62, 0.068, 0.105)
-    for (let i = 0; i < 3; i++) box(seat, 0x975638, 0, 0.619 + i * 0.133, 0.171, 1.62, 0.108, 0.054)
+    prop('bench', spot, seatYaw)
+    prop('bin', offset(spot, seatYaw, 1.4, -0.3), seatYaw)
     block(spot, 1.62, 0.51, seatYaw)
     seats.push({ p: spot, yaw: seatYaw })
   }
@@ -510,7 +516,8 @@ function parkingAndGreen(g: T.Group, car: ParkCar) {
 
 export function lelewelaStreet(g: T.Group, car: ParkCar) {
   let n = 0
-  for (const b of lelewela) for (const stair of b.stairs) approach(g, stair, (-b.degrees * Math.PI) / 180, n++)
+  for (const b of lelewela)
+    for (const stair of b.stairs) approach(g, stair, (-b.degrees * Math.PI) / 180, n++)
   parkingAndGreen(g, car)
   const paving = texture(256, (c) => {
     // Grey concrete block paving laid in a running bond, with red courses.
@@ -550,13 +557,7 @@ export function lelewelaStreet(g: T.Group, car: ParkCar) {
     [1324, -950],
     [1355, -941],
   ] as Point[]) {
-    // Tall grey pole with an arm over the carriageway, like the lamps along Wysockiego.
-    const pole = group(g, p, Math.PI / 2, land(p))
-    rod(pole, 0x6a6d70, 0, 3.3, 0, 0.075, 6.6)
-    rod(pole, 0x5a5d60, 0, 0.45, 0, 0.12, 0.9)
-    beam(pole, 0x6a6d70, [0, 6.5, 0], [1.3, 7.05, 0], 0.06)
-    box(pole, 0x585b5e, 1.6, 7.05, 0, 0.95, 0.15, 0.38)
-    box(pole, cream, 1.6, 6.97, 0, 0.8, 0.04, 0.3)
+    prop('street-lamp', p, Math.PI / 2)
   }
   // Weeping willows on the Dwernickiego lawns, as seen from the street.
   for (const p of [

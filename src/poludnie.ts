@@ -3,6 +3,7 @@ import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from '.
 import { parkCar } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import { miodowaBuilding, miodowaStreet } from './miodowa'
+import { prop } from './props'
 import { carKinds } from './traffic'
 import {
   angle,
@@ -432,11 +433,7 @@ function streets(g: T.Group) {
         const q = offset(a, yaw, -width / 2 - (janaPawla ? 8.3 : 1.87), t)
         if (solid(q) || lamps.some((l) => distance(l, q) < 17)) continue
         lamps.push(q)
-        const pole = group(g, q, yaw, land(q))
-        rod(pole, 0x616569, 0, 3.6, 0, 0.082, 7.2)
-        beam(pole, 0x616569, [0, 7.1, 0], [1.42, 7.69, 0], 0.067)
-        box(pole, 0x515556, 1.73, 7.69, 0, 0.97, 0.164, 0.399)
-        box(pole, cream, 1.73, 7.607, 0, 0.82, 0.043, 0.316)
+        prop('street-lamp', q, yaw)
       }
     }
   }
@@ -454,10 +451,8 @@ function streets(g: T.Group) {
   box(signpost, cream, 0, 2.92, 0, 2.64, 0.67, 0.113)
   sign(signpost, 'ul. Piotra Wysockiego', '#19447a', '#fff9e2', 2.56, 0.582, 2.92, 0.064)
   for (const z of [-1064, -1084, -1115]) {
-    const bench = group(g, [1162, z], Math.PI / 2, 24)
-    for (const x of [-0.81, 0.81]) box(bench, dark, x, 0.24, 0, 0.114, 0.47, 0.54)
-    for (let i = 0; i < 3; i++) box(bench, 0x9a5938, 0, 0.48, i * 0.183 - 0.18, 2.1, 0.091, 0.166)
-    for (let j = 0; j < 2; j++) box(bench, 0x9a5938, 0, 0.68 + j * 0.16, -0.251, 2.1, 0.146, 0.091)
+    prop('bench', [1162, z], Math.PI / 2)
+    prop('bin', [1163.4, z - 1.2], Math.PI / 2)
     block([1162, z], 0.6, 2.1)
     seats.push({ p: [1162, z], yaw: -Math.PI / 2 })
   }
@@ -499,6 +494,7 @@ export function streetFurniture(g: T.Group) {
     box(s, 0x1b4974, 0, 2.73, 0, 0.75, 0.82, 0.064)
     sign(s, 'BUS', '#185292', '#faf5d7', 0.675, 0.58, 2.75, 0.037)
     sign(s, stop.name, '#e7e3d2', '#191818', 2.6, 0.36, 2.06, 0.04)
+    prop('bin', offset(p, 0, 1.3, 0.4), 0)
   }
   for (const { p, name } of map.shops) {
     if (p[0] < 900 || p[1] > -600) continue

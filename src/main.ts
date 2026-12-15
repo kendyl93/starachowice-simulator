@@ -31,6 +31,8 @@ import {
 import { lobby } from './lobby'
 import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
+import { bakeProps } from './props'
+import { terrain } from './terrain'
 import { createDevOverlay, dynamicResolution, FrameStats } from './perf'
 import { createReferenceShots, createFrameRateRun } from './measure'
 import { benchmarkGPU, createSettingsControl, loadPreset, savePreset, PRESETS, type Preset } from './presets'
@@ -86,7 +88,7 @@ async function init() {
   savePreset(preset)
   let renderScale = 1
   const scene = new T.Scene()
-  const camera = new T.PerspectiveCamera(54, 1, 0.09, 1750)
+  const camera = new T.PerspectiveCamera(54, 1, 0.09, 5500) // 5500: clears the R5 terrain backdrop at 5km
   function resize() {
     camera.aspect = innerWidth / innerHeight
     camera.updateProjectionMatrix()
@@ -121,6 +123,8 @@ async function init() {
   const benchRun = import.meta.env.DEV ? createFrameRateRun() : undefined
   const online = multiplayer(scene)
   const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
+  void bakeProps(renderer, scene) // street furniture streams in once its glTF models are fetched
+  void terrain(scene) // DEM backdrop + forest/town cover stream in once their data files are fetched
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio, input.rumble, input.assists)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)

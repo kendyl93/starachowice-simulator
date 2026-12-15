@@ -4,5 +4,6 @@ dist/
 .DS_Store
 .claude/
 scripts/voices/.cache
+scripts/.cache
 .venv-voices
 __pycache__/
