@@ -174,14 +174,14 @@ describe('driving feel', () => {
   // 0.4 s coast (release both), 0.8 s countersteer that eases in proportionally to body slip and
   // backs off as it arrests. Returns the peak and final slip angle (deg), total yaw rotation over
   // the window (deg), and the peak lateral g.
-  function handbrakeTurn(speedKmh: number, accelSeconds: number, stability: boolean) {
+  function handbrakeTurn(speedKmh: number, accelSeconds: number, stability: boolean, windowSeconds = 2) {
     const params = VEHICLE_TYPES.hatchback
     const s = createVehicleState()
     run(s, params, { gas: 1, steer: 0, handbrake: false, stability }, accelSeconds)
     let maxSlipDeg = 0
     let maxAy = 0
     let yawTotal = 0
-    for (let t = 0; t < 2; t += FRAME) {
+    for (let t = 0; t < windowSeconds; t += FRAME) {
       const phase = t < 0.8 ? 'brake' : t < 1.2 ? 'coast' : 'counter'
       const slipDeg = (bodySlip(s) * 180) / Math.PI
       const steer = phase === 'brake' ? 1 : phase === 'counter' ? Math.max(-1, Math.min(1, -slipDeg / 30)) : 0
@@ -232,6 +232,15 @@ describe('driving feel', () => {
     const withoutEsc = handbrakeTurn(56, 4, false)
     expect(withEsc.finalSlipDeg).toBeLessThan(withEsc.maxSlipDeg)
     expect(withoutEsc.finalSlipDeg).toBeLessThan(withoutEsc.maxSlipDeg)
+  })
+
+  it('held countersteer stays bounded well past the 2 s test window, the worst case (96 km/h, ESC off)', () => {
+    // Without COUNTERSTEER_YAW_ASSIST, holding the exact same countersteer input past 2 s let yaw
+    // rate — already built up during the undamped brake+coast phase — keep growing the slide for
+    // another ~2.5 s before front-tyre force alone turned it around, overshooting to ~80° and
+    // nearly stalling the car sideways before recovering. 8 s covers that whole arc.
+    const { maxSlipDeg } = handbrakeTurn(96, 8, false, 8)
+    expect(maxSlipDeg).toBeLessThanOrEqual(60)
   })
 
   it('lateral g stays up through a steady turn instead of collapsing mid-corner (prevAy, not the rotating-frame dvy/dt)', () => {

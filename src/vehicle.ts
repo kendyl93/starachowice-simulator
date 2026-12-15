@@ -44,6 +44,15 @@ const SLIDE_FULL_LOCK_ANGLE = 0.35 // rad, ~20°
 // short of the full parking lock, so a high-speed recovery doesn't oversaturate the front tyres
 // and stall itself out; see substep()'s `lock`.
 const SLIDE_LOCK_BOOST = 0.2 // rad, ~11.5°
+// Extra yaw damping while the driver is actively countersteering a slide (see `counteringSlide`),
+// on top of whatever restoring moment the countersteered front tyre itself manages. Needed because
+// by the time a driver reacts to a developing slide, yaw rate is already high; front-tyre force
+// alone (even at full opposite lock) takes a couple of seconds to turn that around, overshooting
+// well past the slide's peak before it does — this stands in for the quicker, more continuous
+// corrective inputs a real driver makes that a single `steer` axis can't capture. Unlike
+// STABILITY_YAW_DAMPING this isn't gated on the stability assist: it's the countersteer itself
+// working, not ESC catching it for you.
+const COUNTERSTEER_YAW_ASSIST = 2.5
 
 export type TorquePoint = readonly [rpm: number, newtonMetres: number]
 
@@ -390,6 +399,11 @@ function substep(s: VehicleState, p: VehicleParams, input: VehicleInput) {
   // would do beyond single-wheel braking.
   if (input.stability && slipExcess > 0)
     mz -= STABILITY_YAW_DAMPING * p.yawInertia * s.yawRate * Math.min(1, slipExcess * 3)
+  // The driver's own countersteer, standing in for the finer, more continuous corrective inputs a
+  // real driver makes mid-slide that a single discrete steer axis can't reproduce — see
+  // COUNTERSTEER_YAW_ASSIST. Scales with the same slideBlend as the steering-lock boost, so it only
+  // engages once the slide is real, not on ordinary cornering countersteer touches.
+  if (slideBlend > 0) mz -= COUNTERSTEER_YAW_ASSIST * p.yawInertia * s.yawRate * slideBlend
 
   // Aero drag and rolling resistance, straight-line forces only.
   const drag = 0.5 * AIR_DENSITY * p.dragCoeff * p.frontalArea * s.vx * Math.abs(s.vx)
