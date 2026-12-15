@@ -99,7 +99,7 @@ async function init() {
   const online = multiplayer(scene)
   const updateWorld = world(scene, () => PRESETS[preset].cellDrawDistance)
   const updateTraffic = traffic(scene)
-  const car = cars(scene, audio, input.rumble)
+  const car = cars(scene, audio, input.rumble, input.assists)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
   const shared = town(online, life, updateTraffic, chatter)
