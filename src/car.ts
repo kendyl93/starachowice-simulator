@@ -411,6 +411,13 @@ export function cars(
     impactPulse: () => c.impactPulse,
     bumpPulse: () => c.bumpPulse,
     bonnetView,
+    // HUD readout: gear (0 = reverse), rpm against this car's own idle/max/redline.
+    gear: () => c.gear,
+    rpm: () => c.rpm,
+    idleRpm: () => c.kind.idleRpm,
+    maxRpm: () => c.kind.maxRpm,
+    redlineRpm: () => c.kind.shiftUpRpm,
+    shifting: () => c.shift > 0,
     // The driven car and the ones the player left, for traffic and pedestrians.
     bodies: (): Pose[] => [
       ...(spot ? [{ x: c.x, z: c.z, yaw: c.yaw, speed: c.vx }] : []),
