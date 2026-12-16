@@ -333,6 +333,23 @@ kbd {
   background: var(--gold);
   font-size: 18px;
 }
+#unstick {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--pad) + 110px);
+  transform: translateX(-50%);
+  padding: 9px 16px 7px;
+  font: 700 24px/1 Teko, sans-serif;
+  color: var(--paper);
+  background: #0a0a08d9;
+  border-left: 4px solid var(--gold);
+}
+@media (max-width: 700px) {
+  #unstick {
+    bottom: calc(var(--pad) + 240px);
+    font-size: 21px;
+  }
+}
 #speed {
   position: absolute;
   bottom: calc(var(--pad) + 6vw + 15px);
