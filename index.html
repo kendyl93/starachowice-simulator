@@ -24,6 +24,18 @@
         <h2>Wyścig z panią Krysią</h2>
         <div id="objective">Porozmawiaj z panią Krysią</div>
       </section>
+      <section id="taxi" class="glass" hidden>
+        <div class="eyebrow"><span id="taxi-state">Wolny</span><b id="taxi-cash">0 zł</b></div>
+        <h2 id="taxi-to"></h2>
+        <div id="taxi-time"></div>
+      </section>
+      <div id="taxi-nav" hidden>
+        <svg id="taxi-arrow" viewBox="0 0 24 24" aria-hidden="true">
+          <path d="M12 2 21 21 12 16 3 21Z" />
+        </svg>
+        <b id="taxi-dist"></b>
+      </div>
+      <div id="taxi-result" role="status" hidden></div>
       <div id="stats">
         <svg viewBox="0 0 84 74" aria-label="Pieszo" id="mode">
           <g
@@ -149,10 +161,11 @@
         <div class="eyebrow">Symulator miasta</div>
         <h2 id="start-title">Starachowice</h2>
         <div id="start-choice">
-          <p>Zwiedzaj miasto sam albo dołącz do innych graczy.</p>
+          <p>Weź pasażera, zawieź go w znane miejsce i zarób na napiwek.</p>
+          <button id="taxi-go" type="button">Jedź</button>
           <div class="actions">
-            <button id="solo" type="button">Graj sam</button>
-            <button id="multi" type="button">Graj z innymi</button>
+            <button id="solo" type="button">Zwiedzaj sam</button>
+            <button id="multi" type="button">Graj ze znajomymi</button>
           </div>
         </div>
         <form id="join" hidden novalidate>

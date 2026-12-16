@@ -31,6 +31,7 @@ import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
 import { destinations, radar } from './radar'
 import { passersby, speech } from './speech'
+import { taxi } from './taxi'
 import { town } from './town'
 import { traffic, type Pose } from './traffic'
 import { world } from './world'
@@ -71,6 +72,7 @@ function init() {
   const car = cars(scene, audio)
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
+  const cab = taxi(scene, chatter)
   const shared = town(online, life, updateTraffic, chatter)
   const drawMap = radar()
   const player = character(scene),
@@ -143,7 +145,7 @@ function init() {
   const visits = people.map(() => 0)
   park(position, yaw, floor)
   const racing = () => stage >= 0
-  const goal = () => (racing() ? route[stage] : stage === ready ? people[0].pos : null)
+  const goal = () => cab.target() ?? (racing() ? route[stage] : stage === ready ? people[0].pos : null)
   const nearest = () =>
     car.driving()
       ? -1
@@ -190,6 +192,7 @@ function init() {
     el('confirm').focus()
   }
   function reset(again = false) {
+    cab.stop()
     car.exit(true)
     stage = ready
     position = again ? [...start] : [...estateStart]
@@ -676,6 +679,10 @@ function init() {
           (i === 0 ? stage === ready || distance(position, p) < 12 : distance(position, p) < 10),
       )
     })
+    cab.update(
+      { pos: position, floor, speed, driving: car.driving(), yaw, carYaw: car.yaw(), camera, t: elapsed },
+      frameDt,
+    )
     chatter.update(elapsed, camera, position)
     checkpoint.visible = racing()
     targetMarker.hidden = !racing()
@@ -785,7 +792,20 @@ function init() {
   el('dialog').hidden = true
   el('loading').hidden = true
   renderScene()
-  void lobby(online.join).then(({ joined, failed }) => {
+  // JEDŹ: straight into the yellow cab on Lelewela, with the first passenger already waving.
+  function hail() {
+    const cabSpot = car.taxi()
+    if (!cabSpot) return
+    car.enter(cabSpot)
+    position = car.at()
+    floor = car.floor()
+    yaw = facing = car.yaw()
+    speed = 0
+    audio.radio(true)
+    audio.ping(520)
+    cab.start(position)
+  }
+  void lobby(online.join).then(({ joined, failed, taxi: hired }) => {
     starting = false
     if (joined) {
       // Everyone starts on the same spot; spread newcomers a little so bodies do not overlap.
@@ -800,6 +820,7 @@ function init() {
     overlay.hidden = true
     canvas.focus()
     last = performance.now()
+    if (hired) hail()
     if (failed) notify('Nie udało się połączyć z innymi graczami. Grasz sam.', 5)
   })
 }

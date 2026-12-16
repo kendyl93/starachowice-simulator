@@ -693,7 +693,15 @@ export function character(scene: T.Scene, id = -1, wear: Partial<Look> = {}) {
     // `phase` is the gait cycle in radians (one stride per 2π, right foot
     // forward at π/2); `amount` scales it from standing (0) through walking
     // (about 0.5) to running (above 0.75).
-    animate(t: number, phase = 0, amount = 0, riding = false, airborne = false, sitting = false) {
+    animate(
+      t: number,
+      phase = 0,
+      amount = 0,
+      riding = false,
+      airborne = false,
+      sitting = false,
+      waving = false,
+    ) {
       if (riding || sitting) {
         body.position.set(0, 0.004 * Math.sin(t * 2 + id) + (riding ? 0.187 : -0.33), 0)
         body.rotation.y = torso.rotation.y = torso.rotation.x = 0
@@ -756,6 +764,11 @@ export function character(scene: T.Scene, id = -1, wear: Partial<Look> = {}) {
         arm.rotation.x = -Math.min(a, 0.4) * (0.8 + 0.4 * run) * sway + lean + 0.03
         arm.rotation.z = s * (0.07 + 0.08 * run + 0.015 * Math.cos(t * 1.42))
         elbow.rotation.x = 0.2 + run * 1.2 + a * 0.6 * (1 - run) * Math.max(0, -sway)
+        if (waving && s > 0) {
+          arm.rotation.x = 2.7
+          arm.rotation.z = 0.25 + 0.3 * Math.sin(t * 9)
+          elbow.rotation.x = 0.35
+        }
       }
       body.position.set(
         -Math.min(a, 0.4) * 0.05 * (1 - run * 0.7) * (female ? 1.3 : 1) * Math.cos(cycle),

@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
-import { parkCar } from './car'
+import { parkCar, TAXI } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import { miodowaBuilding, miodowaStreet } from './miodowa'
 import { carKinds } from './traffic'
@@ -467,6 +467,7 @@ export function streetFurniture(g: T.Group) {
   streets(g)
   parking(g)
   lelewelaStreet(g, car)
+  parkCar([1242, -945.5], 1.46, TAXI)
   miodowaStreet(g)
   for (const { p, kind } of map.sports) {
     if (p[0][1] > -525 || p.length < 4) continue

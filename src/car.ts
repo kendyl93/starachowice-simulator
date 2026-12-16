@@ -1,5 +1,5 @@
 import * as T from 'three'
-import { box } from './art'
+import { box, sign } from './art'
 import type { gameAudio } from './audio'
 import { block, canMove, elevation, offset, unobstruct, woodenDeck, type Path, type Point } from './geo'
 import { carKinds, fleet, sedan, type Model, type Pose } from './traffic'
@@ -9,6 +9,21 @@ type Spot = { p: Point; yaw: number; floor: number; color: number; model: Model;
 const lot: Spot[] = []
 const HALF_W = 0.92,
   HALF_L = 2.12
+// The yellow cab: a parked car in this colour gets a TAXI roof sign once somebody drives it.
+export const TAXI = 0xf2b705
+function roofSign(g: T.Object3D) {
+  box(g, 0xfff3d6, 0, 1.64, 0.12, 0.62, 0.15, 0.26)
+  for (const [side, yaw] of [
+    [1, 0],
+    [-1, Math.PI],
+  ] as const) {
+    const label = new T.Group()
+    label.position.set(0, 0, 0.12 + side * 0.135)
+    label.rotation.y = yaw
+    sign(label, 'TAXI', '#fff3d6', '#16130e', 0.58, 0.12, 1.64, 0)
+    g.add(label)
+  }
+}
 export function parkCar(p: Point, yaw: number, color: number, model: Model = sedan) {
   lot.push({ p, yaw, floor: elevation(p), color, model, shape: block(p, 1.84, 4.24, yaw), moved: false })
 }
@@ -243,6 +258,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     place(s, false)
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
     body = rig(scene, s.model, s.color)
+    if (s.color === TAXI) roofSign(body.g)
     const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
     Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, course: s.yaw, speed: 0, steer: 0, floor: s.floor })
     Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850 })
@@ -378,6 +394,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
 
   return {
     near,
+    taxi: () => lot.find((s) => s.color === TAXI),
     enter,
     exit,
     drive,
