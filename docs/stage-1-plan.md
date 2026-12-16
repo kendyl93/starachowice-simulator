@@ -29,7 +29,7 @@ A minimal demo for the owner to judge the direction. Not polished.
 
 ## Stage 1a: friends test (after a yes)
 
-Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning panel and presets, a shop with 3 cars, saving, the analytics counter.
+Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning panel and presets, a shop with 3 cars, saving, the analytics counter. Fix the v1 bug where a car wedged against traffic or parked cars can move neither forward nor reverse (the owner approves the fix, as it touches driving).
 
 **Gate:** 3 of 5 friends come back by themselves on 3+ different days within a week.
 
