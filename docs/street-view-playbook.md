@@ -68,7 +68,7 @@ Done when each spot's after shot matches its Street View frame in colour, massin
 - Remove the camera hook. `grep -rn "import.meta.env.DEV" src` returns nothing new.
 - Walk, ride the scooter, and drive along the whole street. Nothing blocks the way where the real street is open, and nothing floats.
 - Measure the frame rate at three spots on the street and at the same spots on `main`, with the tab in front. This branch must not be lower.
-- Run `npm run build`. Then regenerate the standalone file with `node scripts/offline.mjs` and commit it last, on its own.
+- Run `npm run build`.
 
 Done when all four checks pass.
 
