@@ -27,10 +27,14 @@ import {
   woodenDeck,
   type Point,
 } from './geo'
+import { kamil } from './kamil'
+import { kamilShop } from './kamilShop'
 import { komis } from './komis'
 import { lobby } from './lobby'
 import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
+import { pocketHud } from './pocket'
+import { POCKET } from './boosts'
 import { destinations, radar } from './radar'
 import { shop } from './shop'
 import { taxis } from './taxis'
@@ -75,6 +79,8 @@ function init() {
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio)
   const store = shop((id) => car.setCab(taxis[id].model, komis.parking))
+  const kamilIndex = people.findIndex((p) => p.name === 'Kamil')
+  const kamilStore = kamilShop((line) => audio.speak(line, kamilIndex))
   if (new URLSearchParams(location.search).has('tune'))
     void import('./tuning').then((m) => m.tuning(car.kind))
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
@@ -169,6 +175,7 @@ function init() {
     audio.stopSpeech()
     overlay.hidden = true
     el('shop').hidden = true
+    el('kamil').hidden = true
     el('dialog').hidden = false
     canvas.focus()
     keys.clear()
@@ -191,6 +198,16 @@ function init() {
     el('shop-close').focus()
   }
   el('shop-close').onclick = close
+  function openKamil() {
+    halt()
+    kamilStore.open()
+    el('dialog').hidden = true
+    el('kamil').hidden = false
+    overlay.hidden = false
+    el('kamil-close').focus()
+  }
+  el('kamil-close').onclick = close
+  const pocket = pocketHud(notify, () => !overlay.hidden || !atlas.hidden)
   function dialog(
     tag: string,
     title: string,
@@ -362,6 +379,7 @@ function init() {
   const enterable = () =>
     !riding && !racing() && !height && !car.driving() ? car.near(position, floor) : undefined
   const atKomis = () => !riding && !racing() && !height && !car.driving() && komis.near(position)
+  const atKamil = () => !riding && !racing() && !height && !car.driving() && kamil.near(position, floor)
   function use() {
     if (car.driving()) {
       if (Math.abs(car.speed()) > 2.5) return notify('Zatrzymaj auto, żeby wysiąść')
@@ -374,7 +392,7 @@ function init() {
       return audio.ping(410)
     }
     const spot = enterable()
-    if (!spot) return atKomis() ? openShop() : toggleRide()
+    if (!spot) return atKomis() ? openShop() : atKamil() ? openKamil() : toggleRide()
     car.enter(spot)
     position = car.at()
     floor = car.floor()
@@ -471,6 +489,8 @@ function init() {
     if (e.code === 'KeyH') help()
     if (e.code === 'KeyF') talk()
     if (e.code === 'KeyE') use()
+    if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= POCKET)
+      pocket.use(Number(e.code.slice(5)) - 1)
     if (e.code === 'KeyR') car.stuck() ? unstick() : tune()
     if (e.code === 'Space' && height === 0 && !car.driving()) {
       vY = 5.6
@@ -725,6 +745,7 @@ function init() {
       if (car.inCab()) cab.start(position)
       else cab.stop()
     }
+    pocket.update(cab.active())
     cab.update({ pos: position, floor, speed, yaw, carYaw: car.yaw(), camera, t: elapsed }, frameDt)
     const parkedCab = car.cab()
     if (parkedCab) label(cabMarker, parkedCab, land(parkedCab) + 2.9, distance(position, parkedCab) > 4)
@@ -804,10 +825,15 @@ function init() {
     }
     const i = nearest(),
       spot = i < 0 && enterable(),
-      shopDoor = i < 0 && !spot && atKomis()
+      shopDoor = i < 0 && !spot && atKomis(),
+      kamilDoor = !spot && atKamil()
     const notice = el('notice')
-    notice.hidden = i < 0 && !spot && !shopDoor && elapsed >= warnUntil
-    if (i >= 0) notice.innerHTML = `<kbd>F</kbd> Rozmawiaj • ${people[i].name}`
+    notice.hidden = i < 0 && !spot && !shopDoor && !kamilDoor && elapsed >= warnUntil
+    if (kamilDoor)
+      notice.innerHTML =
+        '<span><kbd>E</kbd> Sklep u Kamila</span>' +
+        (i >= 0 ? `<span class="alt"><kbd>F</kbd> Rozmawiaj • ${people[i].name}</span>` : '')
+    else if (i >= 0) notice.innerHTML = `<kbd>F</kbd> Rozmawiaj • ${people[i].name}`
     else if (spot) notice.innerHTML = '<kbd>E</kbd> Wsiądź • samochód'
     else if (shopDoor) notice.innerHTML = '<kbd>E</kbd> Wejdź • Komis'
     else if (!notice.hidden) notice.textContent = warning
@@ -824,7 +850,9 @@ function init() {
           ? 'Wsiądź'
           : shopDoor
             ? 'Komis'
-            : 'Hulajnoga'
+            : kamilDoor
+              ? 'Sklep'
+              : 'Hulajnoga'
     el('shift').parentElement!.hidden = driving
     el('radioKey').hidden = el('radioBtn').hidden = !driving
     el('unstick').hidden = !driving || Math.abs(speed) > 2

@@ -2,6 +2,7 @@ import * as T from 'three'
 import { beam, box, cream, group, orange, rod } from './art'
 import { texture } from './environment'
 import { land, local, lowerY, upperY, type Point } from './geo'
+import { kamilAt } from './kamil'
 
 export const people: {
   name: string
@@ -11,6 +12,7 @@ export const people: {
   look: Partial<Look>
   lines: string[]
   shouts?: string[]
+  shop?: string[]
 }[] = [
   {
     name: 'Pani Krysia',
@@ -149,8 +151,8 @@ export const people: {
     // Always in front of the shop at Lelewela 3a. Heroes III, black holes and
     // maps, whether anyone asked or not.
     name: 'Kamil',
-    pos: [1264.2, -931.2] as Point,
-    floor: land([1264.2, -931.2]),
+    pos: kamilAt,
+    floor: land(kamilAt),
     color: 0x5a6b3a,
     look: { hair: 'crop', glasses: true, skin: 0xe0b498, build: -0.4, height: 1 },
     lines: [
@@ -177,6 +179,11 @@ export const people: {
       'Psst! Jebus Cross w HotA to najlepszy szablon mapy. Środek jest najbogatszy, ale strażnicy tam są straszni!',
       'Ej! Zero absolutne to minus dwieście siedemdziesiąt trzy i piętnaście setnych stopnia. U nas w zimie na przystanku czasem blisko!',
       'Hej, ty! Problem Monty Halla! Trzy drzwi, zawsze zmieniaj wybór. Szansa rośnie z jednej trzeciej do dwóch trzecich. Nikt mi nie wierzy!',
+    ],
+    shop: [
+      'Kawa! Kofeina blokuje w mózgu receptory adenozyny, czyli tej od zmęczenia. Mózg myśli, że jesteś wypoczęty. Naukowo oszukujesz własną głowę. Bierz!',
+      'Drożdżówka to cukier, a cukier to paliwo dla mózgu. Mózg to dwa procent masy ciała, a zjada jakieś dwadzieścia procent energii. Dlatego ja tyle jem. Tłumaczę się.',
+      'Trzy rzeczy w kieszeni, nie więcej. W Heroes trzecich armia ma siedem miejsc i też trzeba wybierać, kogo zostawić w domu.',
     ],
   },
 ]

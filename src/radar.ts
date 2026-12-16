@@ -1,4 +1,5 @@
 import { angle, distance, map, estateStart, start, heading, type Path, type Point } from './geo'
+import { kamil } from './kamil'
 import { komis } from './komis'
 import { people } from './actors'
 import { foodStops } from './food'
@@ -176,6 +177,7 @@ export function radar() {
     for (const [spot, letter] of [
       [cab, 'T'],
       [komis.centre, 'K'],
+      [kamil.at, 'S'],
     ] as const) {
       if (!spot) continue
       const a = angle(p, spot) - yaw,
@@ -271,6 +273,7 @@ export function radar() {
     for (const [spot, letter, label] of [
       [cab, 'T', 'Taxi'],
       [komis.centre, 'K', 'Komis'],
+      [kamil.at, 'S', 'Sklep'],
     ] as const) {
       if (!spot) continue
       foodIcon(c, [(spot[0] - left) * s, (spot[1] - top) * s], 15, letter, '#d9a206')

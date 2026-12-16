@@ -11,7 +11,7 @@ macOS on Apple Silicon. Needs node, ffmpeg and python3.12.
 
 ## New or edited lines
 
-1. Edit the text: a resident's `lines`/`shouts` in `src/actors.ts`, `exchanges`/`annoyed` in `src/pedestrians.ts`, `chat`/`scooterChat` in `src/speech.ts`. Write numbers as words.
+1. Edit the text: a resident's `lines`/`shouts`/`shop` in `src/actors.ts`, `exchanges`/`annoyed` in `src/pedestrians.ts`, `chat`/`scooterChat` in `src/speech.ts`. Write numbers as words.
 2. Acronyms or odd words: add a spoken form to `SAY` in `scripts/voices/render.py`.
 3. Render: `.venv-voices/bin/python scripts/voices/render.py`. Renders missing clips only and deletes clips of removed lines.
 4. Faster: run `--shard 0/2` and `--shard 1/2` in parallel. Sharded and `--voice N` runs skip the cleanup; a plain run afterwards does it.

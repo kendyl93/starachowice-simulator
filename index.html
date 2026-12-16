@@ -29,6 +29,7 @@
         <h2 id="taxi-to"></h2>
         <div id="taxi-time"></div>
         <div id="taxi-goal"></div>
+        <div id="taxi-boost" hidden></div>
       </section>
       <div id="taxi-nav" hidden>
         <svg id="taxi-arrow" viewBox="0 0 24 24" aria-hidden="true">
@@ -37,6 +38,7 @@
         <b id="taxi-dist"></b>
       </div>
       <div id="taxi-result" role="status" hidden></div>
+      <div id="pocket" role="group" aria-label="Kieszeń" hidden></div>
       <div id="stats">
         <svg viewBox="0 0 84 74" aria-label="Pieszo" id="mode">
           <g
@@ -188,6 +190,15 @@
         <ul id="shop-owned"></ul>
         <div id="shop-msg" role="status"></div>
         <div id="shop-actions"><button id="shop-close" type="button">Zamknij</button></div>
+      </section>
+      <section id="kamil" class="glass" role="dialog" aria-modal="true" aria-labelledby="kamil-title" hidden>
+        <div class="eyebrow"><span>Sklep • Lelewela</span><b id="kamil-cash"></b></div>
+        <h2 id="kamil-title">Sklep u Kamila</h2>
+        <p id="kamil-line"></p>
+        <h3>Do kieszeni <span id="kamil-count"></span></h3>
+        <ul id="kamil-items"></ul>
+        <div id="kamil-msg" role="status"></div>
+        <div id="kamil-actions"><button id="kamil-close" type="button">Zamknij</button></div>
       </section>
       <section id="dialog" class="glass" role="dialog" aria-modal="true" aria-labelledby="title">
         <div id="tag" class="eyebrow">Starachowice</div>

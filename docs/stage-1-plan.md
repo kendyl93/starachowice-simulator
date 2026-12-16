@@ -48,6 +48,14 @@ Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning pan
 - **Pocket boosts** bought from Kamil, used when you choose, pocket holds 3: Kawa (double speed tips for the next 3 rides), Drożdżówka (softer timer for one ride).
 - Kamil's permission is already on the pre-launch list; building this for the private friends test is fine.
 
+**Built.** Kamil's shop panel opens on foot with E beside him (`src/kamilShop.ts`); the pocket and the running boosts are in `src/pocket.ts`; rules and prices are in `src/boosts.ts` and `src/fares.ts`; the save carries `pocket`, `kawa` (rides left), `bun` and `shopHinted`.
+
+- **Prices:** Kawa 14 zł, Drożdżówka 5 zł. The price is what the boost earns back: at today's fares (a short ride pays 11–20 zł, the long ride to Lubianka about 80 zł; a tip is at most 60% of the fare) a driver finishing at three quarters of the par time earns about 5 zł of extra tip per ride from Kawa, so 14 zł is back within 3 rides, and about 5 zł once from Drożdżówka. Dearer boosts would not pay back. Both are constants in `src/boosts.ts`.
+- **Boosts change tips and par time only.** Kawa doubles a tip that exists; Drożdżówka makes the par time 1.5 times longer. A boost counts when a ride is paid, so one used mid-ride counts for that ride. A running boost is not used up by a second one: the item stays in the pocket.
+- **Errand rides:** about 1 in 4 rides, never the first of a session, only when pickup and destination are more than 100 m from Kamil's stop. Fare is 1.5 times a normal ride of the same length. Par is the route through the stop plus 8 s for the stop. The stop is on Lelewela street (Kamil stands on a footway 16 m from it); stopping there for a second buys the item. The player fronts the item's price (up to what they have) and the passenger pays it back at the drop-off; stopping the taxi mid-ride refunds it.
+- **Test shortcut:** `?errand` makes every errand-eligible ride an errand.
+- **Voices:** Kamil's shop lines are `shop` in `src/actors.ts` and are voiced like his others. The errand request is text only, like the other passenger lines.
+
 **Gate:** 3 of 5 friends come back by themselves on 3+ different days within a week.
 
 ## Stage 1b: local launch
