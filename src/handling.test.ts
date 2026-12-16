@@ -5,22 +5,22 @@ import { carKinds } from './traffic'
 describe('driving numbers', () => {
   it('shared handling is the agreed default', () => {
     expect(defaults).toEqual({
-      topSpeed: 1,
-      pull: 1,
-      lock: 1,
-      grip: 1,
-      reverseSpeed: 5.5,
-      reversePull: 3.2,
-      brake: 10,
-      handbrake: 7,
-      coastDrag: 0.45,
-      airDrag: 0.0016,
-      steerRate: 2.4,
-      steerFade: 60,
-      gripStanding: 11,
-      gripLoss: 6,
+      topSpeed: 1.31,
+      pull: 1.78,
+      lock: 0.94,
+      grip: 0.45,
+      reverseSpeed: 8.5,
+      reversePull: 7.8,
+      brake: 14,
+      handbrake: 15.3,
+      coastDrag: 0.25,
+      airDrag: 0.0006,
+      steerRate: 6,
+      steerFade: 90,
+      gripStanding: 9,
+      gripLoss: 2.6,
       gripHandbrake: 1.6,
-      slideScrub: 0.8,
+      slideScrub: 2.5,
     })
   })
   it('the live values start from the defaults', () => {
