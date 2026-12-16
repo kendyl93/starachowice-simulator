@@ -31,7 +31,7 @@ describe('driving numbers', () => {
       { top: 29, pull: 5.8, lock: 0.6, grip: 1 },
       { top: 24, pull: 4.6, lock: 0.48, grip: 0.85 },
       { top: 23, pull: 5.6, lock: 0.72, grip: 1.15 },
-      { top: 41, pull: 9.5, lock: 0.5, grip: 1.2 },
+      { top: 41, pull: 9.5, lock: 0.62, grip: 1.2 },
       { top: 26.5, pull: 5.2, lock: 0.54, grip: 0.93 },
     ])
   })

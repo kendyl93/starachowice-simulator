@@ -190,7 +190,7 @@ export const carKinds: {
     wid: 0.98,
     top: 41,
     pull: 9.5,
-    lock: 0.5,
+    lock: 0.62,
     grip: 1.2,
     limitMult: 1.25,
     accel: 3.6,

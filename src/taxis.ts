@@ -31,6 +31,6 @@ export const taxis: Record<TaxiId, { name: string; to: string; lower: string; mo
       to: 'sportowego',
       lower: 'sportowy',
       model: models.coupe,
-      blurb: 'Dużo szybszy od sedana, ale skręca szerzej.',
+      blurb: 'Dużo szybszy od sedana, skręca równie łatwo.',
     },
   }
