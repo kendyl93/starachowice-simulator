@@ -753,29 +753,40 @@ kbd {
   }
 }
 @media (pointer: coarse) and (max-height: 520px) {
+  /* A phone on its side has a short screen (about 330 px in Safari), so sizes follow the height. */
+  #pad {
+    bottom: 14px;
+  }
   #pad button {
-    height: 44px;
+    height: min(44px, 12vh);
   }
   #pedals {
     bottom: 8px;
     gap: 6px;
   }
+  #pedals button {
+    border-radius: 999px;
+  }
   #gasBtn {
-    width: 64px;
-    height: 64px;
+    width: 84px;
+    height: min(64px, 17vh);
     font-size: 24px !important;
   }
   #brakeBtn {
-    width: 56px;
-    height: 56px;
-    font-size: 15px !important;
+    width: 76px;
+    height: min(54px, 14.5vh);
+    font-size: 17px !important;
   }
   #handBtn {
-    width: 40px;
-    height: 40px;
-    font-size: 12px !important;
+    width: 64px;
+    height: min(42px, 11.5vh);
+    font-size: 14px !important;
   }
+  /* The strip sits beside the radar, clear of the taxi panel above it. */
   #strip {
+    left: calc(var(--pad) + clamp(140px, 14vw, 225px) + 14px);
+    bottom: calc(var(--pad) + 40px);
+    width: 190px;
     height: 60px;
     border-radius: 30px;
   }
@@ -783,18 +794,26 @@ kbd {
     width: 40px;
     height: 40px;
   }
+  /* Wysiądź and Radio go left of the menu buttons, far from the pedals. */
   body.in-car #pad {
+    top: calc(var(--pad) + clamp(93px, 9vw, 143px) - 5px);
+    right: calc(var(--pad) + 114px);
     flex-direction: row-reverse;
   }
   body.in-car #pad button {
     height: 38px;
   }
   body.in-car #speed {
-    right: calc(var(--pad) + 84px);
+    right: calc(var(--pad) + 96px);
     bottom: 14px;
   }
   body.in-car #brand {
     display: none;
+  }
+  body .bubble.aboard {
+    left: calc(50% - 40px) !important;
+    top: var(--pad) !important;
+    max-width: calc(50% - 170px);
   }
 }
 @media (max-width: 1180px) {
@@ -863,6 +882,16 @@ kbd {
   border: 7px solid transparent;
   border-bottom: 0;
   border-top-color: var(--paper);
+}
+/* The passenger in your car speaks as a caption in the sky, not as a bubble over the road. */
+.bubble.aboard {
+  left: var(--pad) !important;
+  top: calc(var(--pad) + 190px) !important;
+  transform: none;
+  max-width: min(240px, 58vw);
+}
+.bubble.aboard::after {
+  display: none;
 }
 @keyframes bubble {
   from {

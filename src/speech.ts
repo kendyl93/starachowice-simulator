@@ -5,7 +5,8 @@ import { distance, type Point } from './geo'
 
 export type Resident = (typeof people)[number]
 // Anyone with a bubble: a named resident (voiced by index) or a pedestrian with its own voice.
-export type Speaker = { pos: Point; floor: number; voice?: number }
+// `aboard`: sitting in the player's car, so the line is a caption, not a bubble over the road.
+export type Speaker = { pos: Point; floor: number; voice?: number; aboard?: boolean }
 const edge = 'min(130px, 30vw)'
 type Line = { bubble: HTMLElement; until: number; voiced: boolean; far: boolean; done: () => void }
 // Further than this from the player, a line is neither shown nor voiced. In multiplayer the world
@@ -81,6 +82,11 @@ export function speech(
         continue
       }
       v.set(who.pos[0], who.floor + 1.97, who.pos[1]).project(camera)
+      line.bubble.classList.toggle('aboard', !!who.aboard)
+      if (who.aboard) {
+        line.bubble.hidden = false
+        continue
+      }
       line.bubble.hidden = v.z > 1 || v.z < 0 || Math.abs(v.x) > 1.1 || distance(from, who.pos) > HEAR
       if (line.bubble.hidden) continue
       // Keep the whole bubble on screen when its resident is near the edge.

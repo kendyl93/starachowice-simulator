@@ -172,6 +172,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     kerb = curb(here.p.at)
     pickup = here.p.at
     speaker.voice = ride.rider
+    speaker.aboard = false
     state = 'wait'
     since = 0
   }
@@ -183,6 +184,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     hide()
     speaker.pos = p
     speaker.floor = floor
+    speaker.aboard = true
     void chatter.say(
       speaker,
       ride.errand ? `Zatrzymaj się u Kamila na Lelewela i kup mi ${ride.errand.item}.` : ride.to.ask,
@@ -221,6 +223,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     kerb = side
     speaker.floor = land(side)
     speaker.pos = side
+    speaker.aboard = false
     const line = thanks[Math.floor(Math.random() * thanks.length)]
     void chatter.say(speaker, line, 0.9)
     const banner = el('taxi-result')
