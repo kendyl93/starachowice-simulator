@@ -38,7 +38,6 @@ type Ctx = {
   pos: Point
   floor: number
   speed: number
-  driving: boolean
   yaw: number
   carYaw: number
   camera: T.Camera
@@ -82,7 +81,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     ride: Ride,
     pickup: Point = [0, 0],
     kerb: Point = [0, 0],
-    lastDrop = 0,
+    lastDrop = -1,
     rides = 0,
     cash = 0,
     earned = 0,
@@ -122,7 +121,11 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
   function next(from: Point) {
     const byDistance = places.map((p, i) => ({ p, i, d: distance(from, p.at) })).sort((a, b) => a.d - b.d)
     const near = byDistance.filter(({ d, i }) => d > 90 && d < 700 && i !== lastDrop)
-    const here = near.length ? near[Math.floor(Math.random() * near.length)] : byDistance[0]
+    const here = near.length
+      ? rides
+        ? near[Math.floor(Math.random() * near.length)]
+        : near[0]
+      : byDistance[0]
     const long = places.length - 1
     const far = rides >= 2 && here.i !== long && Math.random() < 0.25
     const targets = places
@@ -182,10 +185,10 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     el('quest').hidden = true
     el('taxi').hidden = false
     el('taxi-nav').hidden = false
-    cash = rides = lastDrop = 0
     next(p)
   }
   function stop() {
+    if (!on) return
     on = false
     hide()
     zone.visible = mark.hidden = true
@@ -197,7 +200,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
   function update(c: Ctx, dt: number) {
     if (!on) return
     const stopped = Math.abs(c.speed) < STOPPED
-    if (state !== 'paid' && c.driving) since += dt
+    if (state !== 'paid') since += dt
     let goal: Point = pickup
     if (state === 'ride') {
       goal = ride.to.at
@@ -208,9 +211,9 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
       pose(body(ride.rider), kerb, angle(kerb, pickup), c.t, true)
       shown = body(ride.rider)
       goal = kerb
-      if (c.driving && stopped && distance(c.pos, kerb) < PICKUP_RANGE) board(c.pos, c.floor)
+      if (stopped && distance(c.pos, kerb) < PICKUP_RANGE) board(c.pos, c.floor)
     } else if (state === 'ride') {
-      if (c.driving && stopped && distance(c.pos, goal) < ZONE) pay(c.t, c.pos, c.carYaw)
+      if (stopped && distance(c.pos, goal) < ZONE) pay(c.t, c.pos, c.carYaw)
     } else {
       pose(body(ride.rider), kerb, angle(kerb, c.pos), c.t, false)
       speaker.pos = kerb
@@ -229,7 +232,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     if (state === 'wait') {
       el('taxi-state').textContent = 'Wolny'
       el('taxi-to').textContent = 'Pasażer macha do ciebie'
-      el('taxi-time').textContent = c.driving ? `Zatrzymaj się przy nim • ${m} m` : 'Wróć do taksówki (E)'
+      el('taxi-time').textContent = `Zatrzymaj się przy nim • ${m} m`
     } else if (state === 'ride') {
       const taken = since - clockStart,
         left = ride.par - taken
@@ -237,7 +240,6 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
       el('taxi-to').textContent = `Do: ${ride.to.name}`
       el('taxi-time').textContent =
         `${clock(taken)}  •  ${left > 0 ? `napiwek jeszcze ${clock(left)}` : 'bez napiwku'}`
-      if (!c.driving) el('taxi-time').textContent = 'Wróć do taksówki (E)'
     } else {
       el('taxi-state').textContent = 'Zapłacone'
       el('taxi-to').textContent = `Razem +${earned} zł`

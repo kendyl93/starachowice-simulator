@@ -20,7 +20,7 @@ const remember = (name: string) => {
   }
 }
 
-export type Start = { joined: boolean; failed: boolean; taxi?: boolean }
+export type Start = { joined: boolean; failed: boolean }
 
 // Resolves when play begins. `join` is given the name and a signal that fires if the player
 // backs out while it is still connecting.
@@ -33,7 +33,7 @@ export function lobby(join: (name: string, signal: AbortSignal) => Promise<boole
     go = el('go') as HTMLButtonElement
   const solo = el('solo')
   panel.hidden = false
-  el('taxi-go').focus()
+  solo.focus()
   return new Promise<Start>((resolve) => {
     let attempt: AbortController | undefined
     const busy = (on: boolean) => {
@@ -45,7 +45,6 @@ export function lobby(join: (name: string, signal: AbortSignal) => Promise<boole
       resolve(result)
     }
     solo.onclick = () => finish({ joined: false, failed: false })
-    el('taxi-go').onclick = () => finish({ joined: false, failed: false, taxi: true })
     el('multi').onclick = () => {
       choice.hidden = true
       form.hidden = false
@@ -59,7 +58,7 @@ export function lobby(join: (name: string, signal: AbortSignal) => Promise<boole
       busy(false)
       form.hidden = true
       choice.hidden = false
-      el('taxi-go').focus()
+      solo.focus()
     }
     form.onsubmit = async (event) => {
       event.preventDefault()

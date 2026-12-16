@@ -932,7 +932,7 @@ nav #online::before {
   }
 }
 
-/* Taxi demo: start button, job panel, direction arrow and fare banner. */
+/* Taxi: job panel, direction arrow and fare banner. */
 #taxi .eyebrow {
   justify-content: space-between;
   gap: 24px;
@@ -989,39 +989,4 @@ nav #online::before {
 }
 #taxi-result span {
   font: 700 clamp(20px, 3vw, 28px)/1.1 Teko, sans-serif;
-}
-#start #taxi-go {
-  display: block;
-  width: 100%;
-  margin-top: 22px;
-  padding: 16px 15px 10px;
-  background: var(--gold);
-  border: 2px solid var(--gold);
-  color: #12110e;
-  font: 700 56px/1 Teko, sans-serif;
-  letter-spacing: 2px;
-  text-transform: uppercase;
-}
-#start #taxi-go:hover {
-  background: var(--paper);
-  border-color: var(--paper);
-  color: #12110e;
-}
-#start-choice .actions {
-  margin-top: 16px;
-  gap: 12px;
-}
-#start-choice .actions button,
-#start-choice .actions button:first-child {
-  flex: 1;
-  background: none;
-  color: var(--paper);
-  border: 1px solid #efb55266;
-  font-size: 18px;
-  padding: 8px 10px 5px;
-}
-#start-choice .actions button:hover {
-  color: var(--gold);
-  background: none;
-  border-color: var(--gold);
 }

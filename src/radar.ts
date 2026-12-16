@@ -120,10 +120,10 @@ export function radar() {
   }
   draw(promenade, '#23556a', 5.6)
   draw(promenade, '#61daff', 3.4)
-  function foodIcon(c: CanvasRenderingContext2D, [x, y]: Point, r: number) {
+  function foodIcon(c: CanvasRenderingContext2D, [x, y]: Point, r: number, letter = 'G', fill = '#964a21') {
     c.save()
     c.translate(x, y)
-    c.fillStyle = '#964a21'
+    c.fillStyle = fill
     c.strokeStyle = '#241c12'
     c.lineWidth = r * 0.154
     c.beginPath()
@@ -133,7 +133,7 @@ export function radar() {
     c.fillStyle = '#fff0c9'
     c.textAlign = 'center'
     c.font = `800 ${r * 1.36}px Barlow`
-    c.fillText('G', 0, r * 0.46)
+    c.fillText(letter, 0, r * 0.46)
     c.restore()
   }
   const ctx = document.querySelector<HTMLCanvasElement>('#map')!.getContext('2d')!
@@ -149,7 +149,14 @@ export function radar() {
         redraw()
       }),
   )
-  function render(p: Point, yaw: number, goal: Point | null, stage: number, players: Marker[] = []) {
+  function render(
+    p: Point,
+    yaw: number,
+    goal: Point | null,
+    stage: number,
+    players: Marker[] = [],
+    cab: Point | null = null,
+  ) {
     ctx.save()
     ctx.translate(220, 220)
     ctx.rotate(yaw)
@@ -165,6 +172,11 @@ export function radar() {
       const a = angle(p, pos) - yaw,
         d = distance(p, pos) * 2
       if (d < 201) foodIcon(ctx, [-Math.sin(a) * d, -Math.cos(a) * d], 16)
+    }
+    if (cab) {
+      const a = angle(p, cab) - yaw,
+        d = distance(p, cab) * 2
+      if (d < 201) foodIcon(ctx, [-Math.sin(a) * d, -Math.cos(a) * d], 16, 'T', '#d9a206')
     }
     north.style.left = `${50 + 50 * Math.sin(yaw)}%`
     north.style.top = `${50 - 50 * Math.cos(yaw)}%`
@@ -217,7 +229,7 @@ export function radar() {
     arrow(ctx, 26, '#ffffff', '#123451', 6)
     ctx.restore()
     if (document.getElementById('atlas')!.hidden) return
-    redraw = () => render(p, yaw, goal, stage, players)
+    redraw = () => render(p, yaw, goal, stage, players, cab)
     tabs.forEach((tab, i) => tab.setAttribute('aria-pressed', String(i === region)))
     const c = full.getContext('2d')!
     const { x: left, z: top, w } = views[region]
@@ -260,6 +272,15 @@ export function radar() {
     }
     people.slice(1).forEach((n) => mark(n.pos, '#fbf8e7', 7))
     foodStops.forEach(({ pos: [x, z] }) => foodIcon(c, [(x - left) * s, (z - top) * s], 15))
+    if (cab) {
+      foodIcon(c, [(cab[0] - left) * s, (cab[1] - top) * s], 15, 'T', '#d9a206')
+      c.font = '800 28px Barlow'
+      c.lineWidth = 6
+      c.strokeStyle = '#161910'
+      c.fillStyle = '#fef1d8'
+      c.strokeText('Taxi', (cab[0] - left) * s + 20, (cab[1] - top) * s + 10)
+      c.fillText('Taxi', (cab[0] - left) * s + 20, (cab[1] - top) * s + 10)
+    }
     c.font = '800 28px Barlow'
     for (const q of players) {
       const x = (q.pos[0] - left) * s,
