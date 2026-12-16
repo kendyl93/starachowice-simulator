@@ -40,7 +40,7 @@ Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning pan
 - **Saving:** złoty and owned cars in the browser (`localStorage`), one save per site so `/` and `/v3/` do not share.
 - **Multiplayer:** each player's world has its own parked cars, so nobody can take your taxi. Other players see your real model, yellow with the TAXI sign.
 
-**Built (stage 1a).** The save lives in `src/save.ts`, under a key that includes the deploy base. `?cash=3000` sets the złoty for testing and is removed from the address; take it out before leaderboards exist. The Komis geometry is derived from the building's wall facing the nearest street (`src/komis.ts`), and its panel is `src/shop.ts`. Other players learn your car from `carModel` and `taxi` on the `pose` message; older clients ignore both, and a missing `carModel` means a sedan.
+**Built (stage 1a).** The save lives in `src/save.ts`, under a key that includes the deploy base. `?cash=3000` sets the złoty for testing and is removed from the address; take it out before leaderboards exist. The Komis geometry is derived from the building's wall facing the nearest street (`src/komis.ts`), and its panel is `src/shop.ts`. Kup also selects the car, and Kup or Wybierz parks it in front of the Komis straight away, no reload; after a reload the chosen taxi waits at Wysockiego again (positions are not saved). Other players learn your car from `carModel` and `taxi` on the `pose` message; older clients ignore both, and a missing `carModel` means a sedan.
 
 ### Kamil's shop (after the car shop)
 

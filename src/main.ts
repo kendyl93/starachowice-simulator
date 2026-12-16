@@ -74,7 +74,7 @@ function init() {
   const updateWorld = world(scene)
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio)
-  const store = shop((id) => car.setCab(taxis[id].model))
+  const store = shop((id) => car.setCab(taxis[id].model, komis.parking))
   if (new URLSearchParams(location.search).has('tune'))
     void import('./tuning').then((m) => m.tuning(car.kind))
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)

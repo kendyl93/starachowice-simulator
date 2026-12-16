@@ -362,12 +362,12 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     return door ?? p
   }
 
-  // The taxi at the Komis' choice: this body, parked at the taxi spot again wherever the last one was left.
-  function setCab(model: Model) {
+  // The taxi at the Komis' choice: this body, parked at `to` wherever the last one was left.
+  function setCab(model: Model, to: { p: Point; yaw: number } = taxiSpot) {
     if (!cab || cab === spot) return
     unobstruct(cab.shape)
     if (moved.includes(cab)) moved.splice(moved.indexOf(cab), 1)
-    const { p, yaw } = taxiSpot
+    const { p, yaw } = to
     Object.assign(cab, { model, p, yaw, floor: elevation(p), shape: block(p, 1.84, 4.24, yaw), moved: false })
     dress(model)
     place(cab)

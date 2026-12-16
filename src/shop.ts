@@ -44,9 +44,10 @@ export function shop(pick: (id: TaxiId) => void) {
           'Kup',
           missing <= 0,
           () => {
-            if (!buy(save, id)) return
+            if (!buy(save, id) || !select(save, id)) return
             persist()
-            say(`Kupione: ${taxis[id].lower}. Wybierz go, a zaczeka na ciebie na Wysockiego.`)
+            pick(id)
+            say(`Kupione: ${taxis[id].lower}. Stoi przed komisem, wsiadaj.`)
             render()
           },
           true,
@@ -60,7 +61,7 @@ export function shop(pick: (id: TaxiId) => void) {
           if (!select(save, id)) return
           persist()
           pick(id)
-          say(`Wybrana: ${taxis[id].lower}. Czeka na Wysockiego, przy starcie.`)
+          say(`Wybrana: ${taxis[id].lower}. Stoi przed komisem, wsiadaj.`)
           render()
         })
       }),

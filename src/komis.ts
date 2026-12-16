@@ -56,6 +56,8 @@ export const komis = {
   // Where the player stands to look at the cars, between them and the street.
   door: at(length / 2, DEPTH - 0.1),
   centre: at(length / 2, ROW),
+  // Where the taxi you just bought or picked waits: on the street side of the pave, next to where you stand.
+  parking: { p: at(length / 2 + 5, DEPTH + 1), yaw },
   // Cars for sale, west to east: city car, SUV, sports car.
   cars: [3.3, length / 2, length - 3.3].map((along, i) => ({
     p: at(along, ROW),
