@@ -31,6 +31,21 @@ A minimal demo for the owner to judge the direction. Not polished.
 
 Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning panel and presets, a shop with 3 cars, saving, the analytics counter. Fix the v1 bug where a car wedged against traffic or parked cars can move neither forward nor reverse (the owner approves the fix, as it touches driving).
 
+### Car shop (agreed 2026-12-16)
+
+- **What you buy:** better taxis. The sedan taxi is free. For sale: city car 300 zł (tighter turns), SUV 900 zł (heavy, stable), sports car 2500 zł (fastest). All are taxi-yellow with the TAXI sign. Faster cars earn bigger speed tips.
+- **The SUV has no driving numbers yet.** Start it between the sedan and the pickup; the owner sets the final numbers with `?tune`.
+- **Where:** a "Komis" at the real car mechanic Auto Tech on Jelenia (51.02991, 21.06046; game point about [908, -279], OSM building 489610855). It is shown on the radar and the map. The Komis is also the garage: you choose which owned taxi waits at the start spot.
+- **How players find it:** a hint after the first paid ride, and a goal line on the taxi screen ("Do miejskiego: 240 / 300 zł").
+- **Saving:** złoty and owned cars in the browser (`localStorage`), one save per site so `/` and `/v3/` do not share.
+- **Multiplayer:** each player's world has its own parked cars, so nobody can take your taxi. Other players see your real model, yellow with the TAXI sign.
+
+### Kamil's shop (after the car shop)
+
+- **Errand rides:** a passenger asks you to stop at Kamil's on Lelewela, buy something and deliver it. Bigger fare.
+- **Pocket boosts** bought from Kamil, used when you choose, pocket holds 3: Kawa (double speed tips for the next 3 rides), Drożdżówka (softer timer for one ride).
+- Kamil's permission is already on the pre-launch list; building this for the private friends test is fine.
+
 **Gate:** 3 of 5 friends come back by themselves on 3+ different days within a week.
 
 ## Stage 1b: local launch
