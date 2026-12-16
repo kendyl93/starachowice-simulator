@@ -158,15 +158,24 @@ export function radar() {
     players: Marker[] = [],
     cab: Point | null = null,
   ) {
+    ctx.clearRect(0, 0, 440, 440)
     ctx.save()
     ctx.translate(220, 220)
     ctx.rotate(yaw)
+    // Only the 160 m round the player can show on the radar, so only that window of the big map is
+    // drawn. Scaling the whole map every frame can fail on phones and leaves old frames behind.
+    const reach = 160,
+      span = reach * scale
     ctx.drawImage(
       base,
-      -(p[0] + ox) * 2,
-      -(p[1] + oz) * 2,
-      (base.width * 2) / scale,
-      (base.height * 2) / scale,
+      (p[0] + ox) * scale - span,
+      (p[1] + oz) * scale - span,
+      span * 2,
+      span * 2,
+      -reach * 2,
+      -reach * 2,
+      reach * 4,
+      reach * 4,
     )
     ctx.rotate(-yaw)
     for (const { pos } of foodStops) {
