@@ -1459,7 +1459,7 @@ nav #online::before {
   font-size: 11px;
 }
 @media (pointer: coarse) {
-  #pocket kbd {
+  #pocket {
     display: none;
   }
 }
