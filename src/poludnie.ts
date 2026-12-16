@@ -3,6 +3,7 @@ import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from '.
 import { parkCar, TAXI } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import { miodowaBuilding, miodowaStreet } from './miodowa'
+import { models, paintColors } from './carModels'
 import { carKinds } from './traffic'
 import {
   angle,
@@ -347,43 +348,10 @@ export function estateBuilding(g: T.Group, b: Building) {
   return true
 }
 
-// Estate hatchback; car.ts instances the parked ones and lets the player drive them.
-function estateCar(t: T.Object3D, c: number) {
-  box(t, c, 0, 0.626, 0, 1.78, 0.649, 4.26)
-  box(t, 0x384656, 0, 1.177, 0.166, 1.57, 0.481, 2)
-  box(t, 0x495761, 0, 1.17, -1.062, 1.56, 0.74, 0.057).rotation.x = 0.855
-  box(t, 0x30404b, 0, 1.17, 1.274, 1.56, 0.576, 0.068).rotation.x = -0.477
-  box(t, c, 0, 1.452, 0.176, 1.608, 0.091, 2.092)
-  box(t, 0x18191b, 0, 0.761, -2.136, 0.69, 0.174, 0.036)
-  for (const h of [0.71, 0.77, 0.83]) box(t, 0xa7a098, 0, h, -2.159, 0.651, 0.012, 0.014)
-  for (const s of [-1, 1]) {
-    box(t, c, 0.79 * s, 1.2, 0.14, 0.064, 0.52, 0.104)
-    box(t, c, 0.765 * s, 1.175, -1.064, 0.093, 0.767, 0.073).rotation.x = 0.855
-    box(t, c, 0.767 * s, 1.18, 1.278, 0.095, 0.581, 0.084).rotation.x = -0.477
-    box(t, c, 0.896 * s, 1.091, -0.878, 0.245, 0.114, 0.174)
-    box(t, 0x202121, 0.886 * s, 0.433, 0, 0.036, 0.113, 3.47)
-    for (const z of [-0.27, 0.84]) box(t, dark, 0.892 * s, 0.876, z, 0.036, 0.041, 0.19)
-    box(t, 0x222427, 0, 0.473, s * 2.13, 1.793, 0.166, 0.101)
-    box(t, cream, 0, 0.585, s * 2.156, 0.531, 0.121, 0.038)
-    box(t, 0x1f4693, -0.23, 0.585, s * 2.18, 0.055, 0.121, 0.012)
-    for (let k = 0; k < 7; k++) box(t, dark, k * 0.059 - 0.17, 0.585, s * 2.182, 0.029, 0.062, 0.012)
-    for (const j of [-1, 1]) {
-      box(t, s === 1 ? 0xad251b : cream, j * 0.6, 0.811, s * 2.129, 0.452, 0.19, 0.043)
-      rod(t, 0x242424, j * 0.847, 0.342, s * 1.37, 0.352, 0.196).rotation.z = Math.PI / 2
-      rod(t, 0x90918d, j * 0.951, 0.342, s * 1.37, 0.211, 0.015).rotation.z = Math.PI / 2
-      rod(t, 0x383937, j * 0.962, 0.342, s * 1.37, 0.084, 0.019).rotation.z = Math.PI / 2
-    }
-  }
-}
-// Cycle through the estate wagon plus every body shape AI traffic and the generic parked rows use.
-const kinds = [estateCar, ...carKinds.map((k) => k.model)]
+// Cycle through an SUV and a van plus every body shape AI traffic and the generic parked rows use.
+const kinds = [models.suv, models.van, ...carKinds.map((k) => k.model)]
 function car(_: T.Group, p: Point, yaw: number, i: number) {
-  parkCar(
-    p,
-    yaw,
-    [0x932e29, 0x354555, 0xc5c4b6, 0x3d4e3b, 0x7f888a, 0x253967][i % 6],
-    kinds[i % kinds.length],
-  )
+  parkCar(p, yaw, paintColors[i % paintColors.length], kinds[i % kinds.length])
 }
 
 function parking(g: T.Group) {

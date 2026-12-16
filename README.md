@@ -24,6 +24,11 @@ Visual references: [City of Starachowice, Port Lubianka](https://starachowice.eu
 
 `src/lubianka.json` is derived from [© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), licensed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/). `npm run map` refreshes that snapshot from the OpenStreetMap API. This is optional: the game itself makes no external map requests. After refreshing, run `node scripts/check-map.mjs` and verify resident and travel locations in-game.
 
+## Credits
+
+- **Cars:** [Car Kit](https://kenney.nl/assets/car-kit) by [Kenney](https://www.kenney.nl), [CC0](https://creativecommons.org/publicdomain/zero/1.0/) (public domain). Six of its models are baked into `src/cars.glb` by `scripts/cars/build.mjs`; the pack's licence text is kept in `src/cars-license.txt`.
+- **Map data:** © OpenStreetMap contributors, see above.
+
 ## Relay
 
 `relay/` is the multiplayer relay: one Cloudflare Worker with one Durable Object holding the room. It runs on Cloudflare's free plan.

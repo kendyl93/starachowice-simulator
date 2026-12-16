@@ -1,6 +1,6 @@
 import * as T from 'three'
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js'
-import { box, cream, dark, rod } from './art'
+import { models, paintColors, type Model } from './carModels'
 import { destination, dieselBus, electricBus, LENGTH, paints, WIDTH } from './bus'
 import {
   angle,
@@ -17,89 +17,11 @@ import {
 } from './geo'
 import lines from './lines.json'
 
-export type Model = (g: T.Object3D, c: number) => void
-// The parked hatchback, shared with the static rows. Paint parts use colour c.
-export function sedan(g: T.Object3D, c: number) {
-  box(g, c, 0, 0.63, 0, 1.79, 0.71, 4.16)
-  box(g, 0x344653, 0, 1.183, 0.12, 1.56, 0.58, 2.48)
-  box(g, c, 0, 1.51, 0.12, 1.62, 0.11, 2.54)
-  for (const s of [-1, 1]) {
-    box(g, cream, s * 0.58, 0.739, -2.087, 0.47, 0.2, 0.04)
-    box(g, 0xed472f, s * 0.58, 0.739, 2.087, 0.47, 0.2, 0.04)
-    for (const z of [-1.36, 1.36]) rod(g, dark, s * 0.857, 0.35, z, 0.35, 0.18).rotation.z = Math.PI / 2
-  }
-}
-// A crew-cab pickup: one continuous beltline, a raked windshield, open bed behind.
-export function pickup(g: T.Object3D, c: number) {
-  const glass = 0x2b3744
-  box(g, c, 0, 0.62, 0.3, 1.92, 0.56, 4.7)
-  box(g, c, 0, 0.8, -1.8, 1.86, 0.3, 1.05)
-  box(g, c, 0, 1.03, -0.98, 1.72, 0.26, 1.6)
-  box(g, glass, 0, 1.22, -1.38, 1.5, 0.42, 0.06).rotation.x = 0.8
-  box(g, c, 0, 1.58, -0.98, 1.7, 0.1, 1.6)
-  box(g, glass, 0, 1.24, -0.12, 1.46, 0.32, 0.06).rotation.x = -0.65
-  box(g, 0x11151b, 0, 1.0, 2.6, 1.9, 0.5, 0.06)
-  for (const s of [-1, 1]) {
-    box(g, c, s * 0.78, 1.34, -1.58, 0.1, 0.3, 0.1)
-    box(g, dark, s * 0.75, 1.3, -1.1, 0.14, 0.08, 0.3)
-    box(g, cream, s * 0.58, 0.6, -2.26, 0.44, 0.15, 0.04)
-    box(g, 0xed472f, s * 0.58, 0.6, 2.63, 0.44, 0.16, 0.04)
-    box(g, 0x11151b, s * 0.98, 0.37, 0.3, 0.07, 0.08, 4.3)
-    for (const z of [-1.36, 1.36]) {
-      rod(g, dark, s * 0.95, 0.42, z, 0.42, 0.22).rotation.z = Math.PI / 2
-      rod(g, 0x2c2c2c, s * 0.99, 0.42, z, 0.25, 0.03).rotation.z = Math.PI / 2
-      rod(g, 0x9a9890, s * 1.03, 0.42, z, 0.08, 0.03).rotation.z = Math.PI / 2
-    }
-  }
-}
-// A short, rounded city hatchback with a steep, one-box greenhouse.
-export function cityCar(g: T.Object3D, c: number) {
-  const glass = 0x344653
-  box(g, c, 0, 0.58, 0, 1.62, 0.58, 3.2)
-  box(g, c, 0, 0.78, -1.45, 1.56, 0.26, 0.5)
-  box(g, glass, 0, 1.08, -1.08, 1.4, 0.5, 0.06).rotation.x = 0.68
-  box(g, c, 0, 1.33, -0.5, 1.46, 0.1, 1.0)
-  box(g, glass, 0, 1.06, 0.26, 1.42, 0.5, 0.06).rotation.x = -0.72
-  box(g, glass, 0, 0.78, 1.46, 1.3, 0.3, 0.3).rotation.x = -0.95
-  for (const s of [-1, 1]) {
-    box(g, c, s * 0.68, 1.12, -1.18, 0.08, 0.22, 0.08)
-    box(g, 0x11151b, s * 0.82, 0.86, -0.5, 0.03, 0.26, 0.95)
-    box(g, cream, s * 0.5, 0.64, -1.62, 0.36, 0.14, 0.04)
-    box(g, 0xed472f, s * 0.5, 0.64, 1.6, 0.36, 0.14, 0.04)
-    for (const z of [-0.95, 0.95]) {
-      rod(g, dark, s * 0.78, 0.34, z, 0.34, 0.18).rotation.z = Math.PI / 2
-      rod(g, 0x2c2c2c, s * 0.82, 0.34, z, 0.19, 0.03).rotation.z = Math.PI / 2
-      rod(g, 0x9a9890, s * 0.85, 0.34, z, 0.06, 0.03).rotation.z = Math.PI / 2
-    }
-  }
-}
-// A low, wide coupe: a long raked windshield and a tapering fastback roofline.
-export function sportsCar(g: T.Object3D, c: number) {
-  const glass = 0x14181d
-  box(g, c, 0, 0.46, 0, 1.88, 0.42, 4.3)
-  box(g, c, 0, 0.6, -1.5, 1.8, 0.2, 1.2)
-  box(g, c, 0, 0.78, -0.3, 1.7, 0.2, 2.2)
-  box(g, glass, 0, 0.9, -1.08, 1.3, 0.3, 0.06).rotation.x = 0.98
-  box(g, c, 0, 1.03, -0.7, 1.58, 0.08, 0.95)
-  box(g, glass, 0, 0.94, 0.25, 1.28, 0.34, 0.06).rotation.x = -0.5
-  box(g, c, 0, 0.72, 1.55, 1.86, 0.14, 1.1)
-  box(g, dark, 0, 0.78, 2.12, 1.4, 0.05, 0.1)
-  for (const s of [-1, 1]) {
-    box(g, c, s * 0.7, 0.98, -1.28, 0.07, 0.18, 0.07)
-    box(g, 0x11151b, s * 0.98, 0.26, 0.1, 0.06, 0.07, 3.6)
-    box(g, cream, s * 0.62, 0.52, -2.1, 0.48, 0.13, 0.04)
-    box(g, 0xed472f, s * 0.62, 0.52, 2.08, 0.42, 0.12, 0.04)
-    for (const z of [-1.3, 1.3]) {
-      rod(g, dark, s * 0.94, 0.36, z, 0.36, 0.22).rotation.z = Math.PI / 2
-      rod(g, 0x2c2c2c, s * 0.98, 0.36, z, 0.21, 0.03).rotation.z = Math.PI / 2
-      rod(g, 0x9a9890, s * 1.02, 0.36, z, 0.07, 0.03).rotation.z = Math.PI / 2
-    }
-  }
-}
-
-// Two instanced draws per model: paint takes per-car colour, the rest keeps its own.
-const merged = new Map<Model, T.BufferGeometry[]>()
-export function fleet(parent: T.Object3D, model: Model, max: number, roughness = 0.6) {
+// The buses are still built from boxes: a function that adds a bus to a group in colour c.
+export type Procedural = (g: T.Object3D, c: number) => void
+const trimMaterial = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.94 })
+const merged = new Map<Procedural, T.BufferGeometry[]>()
+function proceduralFleet(parent: T.Object3D, model: Procedural, max: number, roughness: number) {
   if (!merged.has(model)) {
     const template = new T.Group()
     model(template, 0xffffff)
@@ -125,6 +47,24 @@ export function fleet(parent: T.Object3D, model: Model, max: number, roughness =
     new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.94 }),
     max,
   )
+  for (const m of [body, trim]) {
+    m.castShadow = m.receiveShadow = true
+    m.count = 0
+    parent.add(m)
+  }
+  body.setColorAt(0, new T.Color())
+  return [body, trim] as const
+}
+
+// Two instanced draws per model: paint takes per-car colour, the rest keeps its own.
+export function fleet(parent: T.Object3D, model: Model | Procedural, max: number, roughness = 0.6) {
+  if (typeof model === 'function') return proceduralFleet(parent, model, max, roughness)
+  const body = new T.InstancedMesh(
+    model.paint,
+    new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness }),
+    max,
+  )
+  const trim = new T.InstancedMesh(model.fixed, trimMaterial, max)
   for (const m of [body, trim]) {
     m.castShadow = m.receiveShadow = true
     m.count = 0
@@ -170,10 +110,7 @@ type Car = Pose & {
   color: T.Color
   inside: boolean
 }
-const colors = [
-  0x497aa0, 0x9f312b, 0xe8e2cf, 0x2d4558, 0x53615b, 0x932e29, 0xc5c4b6, 0x3d4e3b, 0x7f888a, 0x253967,
-  0xb98a3c,
-]
+const colors = paintColors
 // What the world keeper sends 10 times a second, rounded. `kind` is 0 for a car, then 1 + the bus
 // model; `look` is the car's colour, or the bus's run in `lines.json`.
 export type CarRow = [
@@ -215,7 +152,7 @@ export const carKinds: {
   accel: number
 }[] = [
   {
-    model: sedan,
+    model: models.sedan,
     len: HALF_L,
     wid: HALF_W,
     top: 29,
@@ -226,7 +163,7 @@ export const carKinds: {
     accel: 2.6,
   },
   {
-    model: pickup,
+    model: models.pickup,
     len: 2.6,
     wid: 1.0,
     top: 24,
@@ -237,7 +174,7 @@ export const carKinds: {
     accel: 2.0,
   },
   {
-    model: cityCar,
+    model: models.hatch,
     len: 1.75,
     wid: 0.85,
     top: 23,
@@ -248,7 +185,7 @@ export const carKinds: {
     accel: 2.4,
   },
   {
-    model: sportsCar,
+    model: models.coupe,
     len: 2.3,
     wid: 0.98,
     top: 41,
