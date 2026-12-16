@@ -553,6 +553,24 @@ kbd {
   #return kbd {
     display: none;
   }
+  html,
+  body,
+  canvas,
+  #touch,
+  #touch * {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+    -webkit-tap-highlight-color: transparent;
+  }
+  #touch,
+  #touch * {
+    touch-action: none;
+  }
+  input {
+    -webkit-user-select: text;
+    user-select: text;
+  }
   /* On the scooter the speed sits left of the buttons instead of under them. */
   body #speed {
     right: calc(var(--pad) + 134px);

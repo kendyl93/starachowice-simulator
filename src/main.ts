@@ -639,7 +639,20 @@ function init() {
     releaseStrip()
     pedals.forEach((release) => release())
   }
-  el('touch').addEventListener('contextmenu', (e) => e.preventDefault())
+  if (touch) {
+    // A held thumb must never start a text selection or the long-press menu.
+    const typing = (e: Event) => e.target instanceof HTMLInputElement
+    const noSelect = (e: Event) => {
+      if (!typing(e)) e.preventDefault()
+    }
+    document.addEventListener('selectstart', noSelect)
+    document.addEventListener('contextmenu', noSelect)
+    el('touch').addEventListener('pointerdown', (e) => {
+      e.preventDefault()
+      getSelection()?.removeAllRanges()
+    })
+    canvas.addEventListener('pointerdown', () => getSelection()?.removeAllRanges())
+  }
   el('jumpBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden || car.driving()) return
     if (height === 0) {
@@ -769,12 +782,13 @@ function init() {
     }
     sun.target.position.set(x, floor, z)
     sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
-    // On a phone the chase camera sits close at a standstill and backs away smoothly with speed.
+    // On a phone the chase camera backs away with speed and aims higher above the car, so the car drops
+    // on screen and more road shows ahead. Portrait keeps the car clear of the steering strip.
     chase = car.driving()
       ? T.MathUtils.damp(chase, T.MathUtils.clamp(Math.abs(speed) / 26, 0, 1), 2.4, frameDt)
       : 0
-    const radius = car.driving() ? (touch ? 6 + 4.6 * chase : 7.6) : riding ? 5.6 : 4.52
-    const lift = car.driving() ? 1.95 : 1.36
+    const radius = car.driving() ? 7.6 + (touch ? 6 * chase : 0) : riding ? 5.6 : 4.52
+    const lift = car.driving() ? 1.95 + (touch ? (innerWidth > innerHeight ? 2.4 : 0.7) * chase : 0) : 1.36
     let length = radius * Math.cos(pitch)
     for (let d = 0.35; d < length; d += 0.2) {
       const behind = offset(position, yaw, 0, -d)
