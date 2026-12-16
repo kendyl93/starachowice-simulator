@@ -1,17 +1,37 @@
 // Progress kept in the browser: złoty, the taxis the player owns and the one waiting at the taxi spot.
 // One save per deploy base, because `/starachowice-simulator/` and `/starachowice-simulator/v3/` share
 // an origin, and so one localStorage.
+import { isBoost, KAWA_RIDES, POCKET, type BoostId } from './boosts'
+
 export const taxiIds = ['sedan', 'city', 'suv', 'sports'] as const
 export type TaxiId = (typeof taxiIds)[number]
 export const prices: Record<TaxiId, number> = { sedan: 0, city: 300, suv: 900, sports: 2500 }
-export type Save = { cash: number; owned: TaxiId[]; selected: TaxiId; hinted: boolean }
+export type Save = {
+  cash: number
+  owned: TaxiId[]
+  selected: TaxiId
+  hinted: boolean
+  shopHinted: boolean
+  pocket: BoostId[]
+  kawa: number
+  bun: boolean
+}
 
 const VERSION = 1,
   MAX_CASH = 1e9
 export const saveKey = (base: string = import.meta.env.BASE_URL) => `starachowice:save:${base}`
 const isTaxi = (id: unknown): id is TaxiId => taxiIds.includes(id as TaxiId)
 
-export const fresh = (): Save => ({ cash: 0, owned: ['sedan'], selected: 'sedan', hinted: false })
+export const fresh = (): Save => ({
+  cash: 0,
+  owned: ['sedan'],
+  selected: 'sedan',
+  hinted: false,
+  shopHinted: false,
+  pocket: [],
+  kawa: 0,
+  bun: false,
+})
 
 // Whatever is in storage, this returns a usable save: bad JSON, another shape or an old version
 // start again from nothing, and single bad fields are repaired.
@@ -30,6 +50,13 @@ export function parse(raw: string | null): Save {
       owned,
       selected: isTaxi(data.selected) && owned.includes(data.selected) ? data.selected : 'sedan',
       hinted: data.hinted === true,
+      shopHinted: data.shopHinted === true,
+      pocket: Array.isArray(data.pocket) ? data.pocket.filter(isBoost).slice(0, POCKET) : [],
+      kawa:
+        typeof data.kawa === 'number' && Number.isFinite(data.kawa)
+          ? Math.min(KAWA_RIDES, Math.max(0, Math.floor(data.kawa)))
+          : 0,
+      bun: data.bun === true,
     }
   } catch {
     return fresh()

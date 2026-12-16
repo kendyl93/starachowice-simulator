@@ -22,8 +22,39 @@ describe('save', () => {
       expect(parse(raw)).toEqual(fresh())
   })
   it('reads a good save back', () => {
-    const s: Save = { cash: 640, owned: ['sedan', 'suv'], selected: 'suv', hinted: true }
+    const s: Save = {
+      cash: 640,
+      owned: ['sedan', 'suv'],
+      selected: 'suv',
+      hinted: true,
+      shopHinted: true,
+      pocket: ['kawa', 'bun'],
+      kawa: 2,
+      bun: true,
+    }
     expect(parse(stored(s))).toEqual(s)
+  })
+  it('loads a save from before the shop, with an empty pocket and no boost running', () => {
+    const old = JSON.stringify({ v: 1, cash: 250, owned: ['sedan', 'city'], selected: 'city', hinted: true })
+    expect(parse(old)).toEqual({
+      cash: 250,
+      owned: ['sedan', 'city'],
+      selected: 'city',
+      hinted: true,
+      shopHinted: false,
+      pocket: [],
+      kawa: 0,
+      bun: false,
+    })
+  })
+  it('repairs a bad pocket and boost state', () => {
+    expect(parse(stored({ pocket: ['kawa', 'tank', 7, 'bun'] as never })).pocket).toEqual(['kawa', 'bun'])
+    expect(parse(stored({ pocket: ['kawa', 'bun', 'kawa', 'bun', 'kawa'] as never })).pocket).toHaveLength(3)
+    expect(parse(stored({ pocket: 'kawa' as never })).pocket).toEqual([])
+    expect(parse(stored({ kawa: 9 })).kawa).toBe(3)
+    expect(parse(stored({ kawa: -2 })).kawa).toBe(0)
+    expect(parse(stored({ kawa: 'lots' as never })).kawa).toBe(0)
+    expect(parse(stored({ bun: 'yes' as never })).bun).toBe(false)
   })
   it('repairs single bad fields', () => {
     expect(parse(stored({ cash: -5 })).cash).toBe(0)

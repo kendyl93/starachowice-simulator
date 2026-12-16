@@ -25,7 +25,7 @@ function arrays(file, names) {
 const { people } = arrays('src/actors.ts', ['people'])
 const residents = people.elements.map((o) => {
   const prop = (k) => o.properties.find((p) => p.name?.getText() === k)?.initializer
-  return { name: prop('name').text, lines: [...strings(prop('lines')), ...(prop('shouts') ? strings(prop('shouts')) : [])] }
+  return { name: prop('name').text, lines: ['lines', 'shouts', 'shop'].flatMap((k) => (prop(k) ? strings(prop(k)) : [])) }
 })
 const shared = [
   ...Object.values(arrays('src/pedestrians.ts', ['exchanges', 'annoyed'])),
