@@ -1,6 +1,7 @@
 import * as T from 'three'
 import { character, scooter } from './actors'
 import { remoteCar, steering } from './car'
+import { modelByName, models, type Model } from './carModels'
 import { offset, type Point } from './geo'
 import { cleanText, type Mode, type Wire } from './net'
 
@@ -30,6 +31,8 @@ type Sample = {
   mode: Mode
   airborne: boolean
   color: number
+  model: Model
+  taxi: boolean
 }
 // A text sprite: a canvas drawn once, kept at a fixed size on screen whatever the distance.
 type Tag = { sprite: T.Sprite; w: number; h: number; dispose(): void }
@@ -43,6 +46,7 @@ type Remote = {
   ride: T.Group
   tyres: T.Object3D[]
   car?: ReturnType<typeof remoteCar>
+  carLook?: { model: Model; taxi: boolean; color: number }
   tag: Tag
   bubble?: { tag: Tag; until: number }
   started: boolean
@@ -186,7 +190,19 @@ export function remotes(scene: T.Scene) {
   const all = new Map<string, Remote>()
   let count = 0
   // Scratch result for at(); avoids a new object per player per frame.
-  const view: Sample = { vt: 0, t: 0, x: 0, y: 0, z: 0, yaw: 0, mode: 'walk', airborne: false, color: 0 }
+  const view: Sample = {
+    vt: 0,
+    t: 0,
+    x: 0,
+    y: 0,
+    z: 0,
+    yaw: 0,
+    mode: 'walk',
+    airborne: false,
+    color: 0,
+    model: models.sedan,
+    taxi: false,
+  }
 
   function at(r: Remote, due: number) {
     const s = r.samples,
@@ -207,6 +223,8 @@ export function remotes(scene: T.Scene) {
       mode: near.mode,
       airborne: near.airborne,
       color: b.color,
+      model: b.model,
+      taxi: b.taxi,
     })
   }
 
@@ -254,7 +272,7 @@ export function remotes(scene: T.Scene) {
   return {
     // `who` is how the room knows them; called with the pose message of a known player.
     pose(who: { id: string; name: string }, m: Wire, now: number) {
-      const { x, y, z, yaw, t, mode, airborne, carColor } = m
+      const { x, y, z, yaw, t, mode, airborne, carColor, carModel, taxi } = m
       if (!finite(x, 1e5) || !finite(z, 1e5) || !finite(y, 500) || !finite(yaw, 1e3) || !finite(t, 1e12))
         return
       if (!modes.includes(mode as Mode)) return
@@ -277,6 +295,8 @@ export function remotes(scene: T.Scene) {
         mode: mode as Mode,
         airborne: airborne === true,
         color: Number.isInteger(carColor) ? Math.min(0xffffff, Math.max(0, carColor as number)) : 0x497aa0,
+        model: modelByName(carModel) ?? models.sedan,
+        taxi: taxi === true,
       })
       while (r.samples.length > 2 && r.samples[1].vt < now - DELAY - 0.5) r.samples.shift()
     },
@@ -348,7 +368,15 @@ export function remotes(scene: T.Scene) {
         r.ride.rotation.y = s.yaw
         r.tyres.forEach((m) => (m.visible = !s.airborne))
         if (s.mode === 'car') {
-          r.car ??= remoteCar(scene, s.color)
+          const look = r.carLook
+          if (look && (look.model !== s.model || look.taxi !== s.taxi || look.color !== s.color)) {
+            r.car?.remove()
+            r.car = undefined
+          }
+          if (!r.car) {
+            r.car = remoteCar(scene, s.color, s.model, s.taxi)
+            r.carLook = { model: s.model, taxi: s.taxi, color: s.color }
+          }
           r.car.place([s.x, s.z], s.yaw, s.y, r.speed, steering(r.speed, r.turn), dt)
         } else if (r.car) {
           r.car.remove()

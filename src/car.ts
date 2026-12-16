@@ -24,6 +24,8 @@ const lot: Spot[] = []
 const HALF_W = 0.92,
   HALF_L = 2.12
 export const TAXI = 0xf2b705
+// Where the taxi waits for the player: Wysockiego, next to where the game starts.
+export const taxiSpot = { p: [1175.55, -1040.32] as Point, yaw: 1.5759 }
 // The TAXI sign sits on the roof of a car whose roof is `roof` metres high.
 function roofSign(g: T.Object3D, roof: number) {
   box(g, 0xfff3d6, 0, roof + 0.075, 0.12, 0.62, 0.15, 0.26)
@@ -37,6 +39,17 @@ function roofSign(g: T.Object3D, roof: number) {
     sign(label, 'TAXI', '#fff3d6', '#16130e', 0.58, 0.12, roof + 0.075, 0)
     g.add(label)
   }
+}
+// Built once per roof height and cloned, so every taxi shares one set of sign textures.
+const signs = new Map<number, T.Group>()
+export function taxiSign(roof: number) {
+  let sign = signs.get(roof)
+  if (!sign) {
+    sign = new T.Group()
+    roofSign(sign, roof)
+    signs.set(roof, sign)
+  }
+  return sign.clone()
 }
 export function parkCar(p: Point, yaw: number, color: number, model: Model = models.sedan) {
   lot.push({ p, yaw, floor: elevation(p), color, model, shape: block(p, 1.84, 4.24, yaw), moved: false })
@@ -167,10 +180,30 @@ function rig(scene: T.Scene, model: Model, color: number) {
   return { g, wheels, paint }
 }
 
-// A car somebody else is driving: the parked sedan's body and wheels, placed from what that
-// player sends. Wheels roll with the speed and turn with the steering.
-export function remoteCar(scene: T.Scene, color: number) {
-  const body = rig(scene, models.sedan, color)
+// A static car for show: yellow with the TAXI sign, solid, never driven. Not part of `lot`.
+export function showCar(scene: T.Scene, p: Point, yaw: number, model: Model) {
+  const g = new T.Group()
+  const paint = new T.MeshStandardMaterial({
+    color: TAXI,
+    vertexColors: true,
+    flatShading: true,
+    roughness: 0.94,
+  })
+  for (const m of [new T.Mesh(model.paint, paint), new T.Mesh(model.fixed, trimMaterial)]) {
+    m.castShadow = m.receiveShadow = true
+    g.add(m)
+  }
+  g.add(taxiSign(model.roof))
+  settle(g, p, yaw, elevation(p))
+  block(p, 1.84, 4.24, yaw)
+  scene.add(g)
+}
+
+// A car somebody else is driving: its body and wheels, placed from what that player sends.
+// Wheels roll with the speed and turn with the steering.
+export function remoteCar(scene: T.Scene, color: number, model: Model = models.sedan, taxi = false) {
+  const body = rig(scene, model, color)
+  if (taxi) body.g.add(taxiSign(model.roof))
   return {
     place(p: Point, yaw: number, floor: number, speed: number, steer: number, dt: number) {
       settle(body.g, p, yaw, floor)
@@ -194,9 +227,12 @@ export const steering = (speed: number, yawRate: number) =>
 
 export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   // Instance the parked rows per model and 96 m cell, so distant ones are culled.
+  const cab = lot.find((s) => s.color === TAXI)
   const cells = new Map<string, Spot[]>(),
     models: Model[] = []
   for (const s of lot) {
+    // The taxi is not in a row: its model changes when the player picks another one at the Komis.
+    if (s === cab) continue
     if (!models.includes(s.model)) models.push(s.model)
     const key = `${models.indexOf(s.model)}:${Math.floor(s.p[0] / 96)},${Math.floor(s.p[1] / 96)}`
     if (!cells.has(key)) cells.set(key, [])
@@ -204,7 +240,30 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   }
   const slot = new Map<Spot, { mesh: readonly T.InstancedMesh[]; i: number }>()
   const pose = new T.Object3D()
+  const cabBody = new T.Group(),
+    cabPaint = new T.Mesh(
+      undefined,
+      new T.MeshStandardMaterial({ color: TAXI, vertexColors: true, flatShading: true, roughness: 0.94 }),
+    ),
+    cabTrim = new T.Mesh(undefined, trimMaterial)
+  let cabSign: T.Group | undefined
+  function dress(model: Model) {
+    cabPaint.geometry = model.paint
+    cabTrim.geometry = model.fixed
+    if (cabSign) cabBody.remove(cabSign)
+    cabBody.add((cabSign = taxiSign(model.roof)))
+  }
+  for (const m of [cabPaint, cabTrim]) {
+    m.castShadow = m.receiveShadow = true
+    cabBody.add(m)
+  }
+  scene.add(cabBody)
   function place(s: Spot, show = true) {
+    if (s === cab) {
+      settle(cabBody, s.p, s.yaw, s.floor)
+      cabBody.visible = show
+      return
+    }
     const { mesh, i } = slot.get(s)!
     settle(pose, s.p, s.yaw, s.floor)
     pose.scale.setScalar(show ? 1 : 0)
@@ -227,13 +286,10 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   }
 
   let spot: Spot | undefined, body: ReturnType<typeof rig> | undefined
-  const cab = lot.find((s) => s.color === TAXI),
-    cabSign = new T.Group()
   if (cab) {
-    roofSign(cabSign, cab.model.roof)
-    scene.add(cabSign)
-    settle(cabSign, cab.p, cab.yaw, cab.floor)
-  }
+    dress(cab.model)
+    place(cab)
+  } else cabBody.visible = false
   const c = {
     x: 0,
     z: 0,
@@ -247,13 +303,11 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     gear: 1,
     rpm: 0,
     shift: 0,
-    top: carKinds[0].top,
-    pull: carKinds[0].pull,
-    lock: carKinds[0].lock,
-    grip: carKinds[0].grip,
     jam: 0,
   }
   const moved: Spot[] = []
+  // The driven car's values are read from its kind every frame, so ?tune can change them while driving.
+  let kind = carKinds[0]
 
   // The nearest parked car within a step or two of the player.
   function near(p: Point, floor: number) {
@@ -273,14 +327,10 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     place(s, false)
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
     body = rig(scene, s.model, s.color)
-    if (s.color === TAXI) {
-      roofSign(body.g, s.model.roof)
-      cabSign.visible = false
-    }
-    const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
+    if (s.color === TAXI) body.g.add(taxiSign(s.model.roof))
+    kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
     Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, course: s.yaw, speed: 0, steer: 0, floor: s.floor })
     Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850, jam: 0 })
-    Object.assign(c, { top: kind.top, pull: kind.pull, lock: kind.lock, grip: kind.grip })
     drive(0, 0, 0, false)
   }
   // Park where we stand and return a free spot beside the car, driver's side first.
@@ -303,10 +353,6 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     }
     Object.assign(spot, { p, yaw: c.yaw, floor: c.floor, shape, moved: true })
     place(spot)
-    if (spot === cab) {
-      settle(cabSign, p, c.yaw, c.floor)
-      cabSign.visible = true
-    }
     moved.push(spot)
     scene.remove(body!.g)
     body!.paint.dispose()
@@ -314,6 +360,17 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     c.speed = 0
     audio.car(0, 0, 0)
     return door ?? p
+  }
+
+  // The taxi at the Komis' choice: this body, parked at `to` wherever the last one was left.
+  function setCab(model: Model, to: { p: Point; yaw: number } = taxiSpot) {
+    if (!cab || cab === spot) return
+    unobstruct(cab.shape)
+    if (moved.includes(cab)) moved.splice(moved.indexOf(cab), 1)
+    const { p, yaw } = to
+    Object.assign(cab, { model, p, yaw, floor: elevation(p), shape: block(p, 1.84, 4.24, yaw), moved: false })
+    dress(model)
+    place(cab)
   }
 
   function blocked(p: Point, yaw: number, margin = 1, floor = c.floor) {
@@ -379,8 +436,8 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   ) {
     if (!spot || !body) return 0
     const h = handling,
-      top = c.top * h.topSpeed,
-      pull = c.pull * h.pull
+      top = kind.top * h.topSpeed,
+      pull = kind.pull * h.pull
     const v = c.speed
     let a = 0
     if (throttle && Math.sign(throttle) !== Math.sign(v) && Math.abs(v) > 0.3) a = h.brake * throttle
@@ -389,14 +446,14 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     c.speed += a * dt
     const drag = h.coastDrag + h.airDrag * v * v + (handbrake ? h.handbrake : 0)
     c.speed = Math.sign(c.speed) * Math.max(0, Math.abs(c.speed) - drag * dt)
-    const lock = (c.lock * h.lock) / (1 + (v * v) / h.steerFade)
+    const lock = (kind.lock * h.lock) / (1 + (v * v) / h.steerFade)
     c.steer += T.MathUtils.clamp(-steer * lock - c.steer, -h.steerRate * dt, h.steerRate * dt)
     const turn = (c.speed * Math.tan(c.steer)) / WHEELBASE
     const from = c.yaw
     c.yaw = wrap(c.yaw + turn * dt)
     const grip =
       (handbrake ? h.gripHandbrake : h.gripStanding - h.gripLoss * Math.min(1, Math.abs(v) / top)) *
-      (c.grip * h.grip)
+      (kind.grip * h.grip)
     const slip = wrap(c.yaw - c.course)
     c.course = wrap(c.course + slip * Math.min(1, dt * grip))
     c.speed *= 1 - Math.min(1, Math.abs(slip) * dt * h.slideScrub)
@@ -476,6 +533,9 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   return {
     near,
     cab: () => (cab && cab !== spot ? cab.p : null),
+    setCab,
+    model: () => spot?.model,
+    kind: () => (spot ? carKinds.indexOf(kind) : -1),
     inCab: () => !!cab && cab === spot,
     enter,
     exit,

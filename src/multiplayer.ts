@@ -18,6 +18,8 @@ export type Local = {
   stride: number
   airborne: boolean
   carColor: number
+  carModel: string
+  taxi: boolean
 }
 const el = (id: string) => document.getElementById(id)!
 const SEND_EVERY = 100,
@@ -64,7 +66,7 @@ export function multiplayer(scene: T.Scene) {
   // --- Pose out ---
   function sendPose() {
     if (!net || !local) return
-    const { x, y, z, yaw, mode, stride, airborne, carColor } = local
+    const { x, y, z, yaw, mode, stride, airborne, carColor, carModel, taxi } = local
     net.send({
       type: 'pose',
       id: net.id,
@@ -77,6 +79,8 @@ export function multiplayer(scene: T.Scene) {
       stride: round(stride),
       airborne,
       carColor: mode === 'car' ? carColor : undefined,
+      carModel: mode === 'car' ? carModel : undefined,
+      taxi: mode === 'car' && taxi ? true : undefined,
       // A hidden tab stops drawing frames, so it cannot keep the world going.
       away: document.hidden || undefined,
     })
