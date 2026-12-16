@@ -1,7 +1,20 @@
 import * as T from 'three'
 import { box, sign } from './art'
 import type { gameAudio } from './audio'
-import { block, canMove, elevation, offset, unobstruct, woodenDeck, type Path, type Point } from './geo'
+import {
+  angle,
+  block,
+  canMove,
+  distance,
+  elevation,
+  map,
+  offset,
+  unobstruct,
+  woodenDeck,
+  type Path,
+  type Point,
+} from './geo'
+import { handling } from './handling'
 import { carKinds, fleet, sedan, type Model, type Pose } from './traffic'
 
 // Parked cars register here while the world is built; the player can drive any of them.
@@ -27,15 +40,12 @@ export function parkCar(p: Point, yaw: number, color: number, model: Model = sed
   lot.push({ p, yaw, floor: elevation(p), color, model, shape: block(p, 1.84, 4.24, yaw), moved: false })
 }
 
-// Handling shared by every car. Speeds in m/s, accelerations in m/s²; top speed, pull, steering
-// lock and cornering grip instead come from the model's carKinds entry (src/traffic.ts), so a
-// sports car is quicker and tighter than a pickup.
+// Handling shared by every car lives in src/handling.ts (speeds in m/s, accelerations in m/s²).
+// Top speed, pull, steering lock and cornering grip also come from the model's carKinds entry
+// (src/traffic.ts), so a sports car is quicker and tighter than a pickup.
 const WHEELBASE = 2.72,
-  TRACK = 1.71,
-  REVERSE = 5.5,
-  BACK = 3.2,
-  BRAKE = 10,
-  HANDBRAKE = 7
+  TRACK = 1.71
+const streets = new Set(['primary', 'secondary', 'tertiary', 'unclassified', 'residential', 'living_street'])
 // Gear top speeds for the rev counter, as a fraction of the car's own top speed (matches the
 // sedan's 7.5/13.5/19 of its 25 m/s).
 const gearRatios = [0.3, 0.54, 0.76, 1]
@@ -243,6 +253,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     pull: carKinds[0].pull,
     lock: carKinds[0].lock,
     grip: carKinds[0].grip,
+    jam: 0,
   }
   const moved: Spot[] = []
 
@@ -270,7 +281,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     }
     const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
     Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, course: s.yaw, speed: 0, steer: 0, floor: s.floor })
-    Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850 })
+    Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850, jam: 0 })
     Object.assign(c, { top: kind.top, pull: kind.pull, lock: kind.lock, grip: kind.grip })
     drive(0, 0, 0, false)
   }
@@ -306,6 +317,56 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     return door ?? p
   }
 
+  function blocked(p: Point, yaw: number, margin = 1, floor = c.floor) {
+    let n = 0
+    for (const [x, z] of outline) {
+      const q = offset(p, yaw, x, -z)
+      if (!canMove(q, floor, true, margin) || woodenDeck(q)) n++
+    }
+    return n
+  }
+  function roadside() {
+    let best: { p: Point; yaw: number; floor: number } | undefined,
+      reach = 60
+    for (const road of map.roads) {
+      if (!streets.has(road.kind) && !(road.kind === 'service' && road.name)) continue
+      for (let i = 1; i < road.p.length; i++) {
+        const a = road.p[i - 1],
+          b = road.p[i],
+          length = distance(a, b),
+          along = angle(a, b)
+        for (let t = 0; t <= length; t += 2) {
+          const p: Point = [a[0] + ((b[0] - a[0]) * t) / length, a[1] + ((b[1] - a[1]) * t) / length],
+            d = distance(p, [c.x, c.z])
+          if (d >= reach) continue
+          const floor = elevation(p)
+          const yaw = [along, wrap(along + Math.PI)]
+            .sort((u, v) => Math.abs(wrap(u - c.yaw)) - Math.abs(wrap(v - c.yaw)))
+            .find((u) => blocked(p, u, 1, floor) === 0)
+          if (yaw !== undefined) [best, reach] = [{ p, yaw, floor }, d]
+        }
+      }
+    }
+    return best
+  }
+  function unstick() {
+    if (!spot || Math.abs(c.speed) > 2) return false
+    const to = roadside()
+    if (!to) return false
+    Object.assign(c, {
+      x: to.p[0],
+      z: to.p[1],
+      yaw: to.yaw,
+      course: to.yaw,
+      speed: 0,
+      steer: 0,
+      floor: to.floor,
+    })
+    Object.assign(c, { pitch: 0, roll: 0, jam: 0 })
+    drive(0, 0, 0, false)
+    return true
+  }
+
   // Bicycle model: the front wheels steer, yaw rate = v·tan(δ)/wheelbase. The direction of
   // travel trails the body by a grip-limited amount, so fast corners and the handbrake slide.
   // throttle: W +1 … S −1; steer: D +1 … A −1. `knock` throws people and the scooter aside
@@ -318,30 +379,30 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     knock: (c: Pose) => number = () => 0,
   ) {
     if (!spot || !body) return 0
+    const h = handling,
+      top = c.top * h.topSpeed,
+      pull = c.pull * h.pull
     const v = c.speed
     let a = 0
-    if (throttle && Math.sign(throttle) !== Math.sign(v) && Math.abs(v) > 0.3) a = BRAKE * throttle
-    else if (throttle > 0) a = c.pull * throttle * Math.max(0, 1 - (v / c.top) ** 2)
-    else if (throttle < 0) a = BACK * throttle * Math.max(0, 1 - (v / REVERSE) ** 2)
+    if (throttle && Math.sign(throttle) !== Math.sign(v) && Math.abs(v) > 0.3) a = h.brake * throttle
+    else if (throttle > 0) a = pull * throttle * Math.max(0, 1 - (v / top) ** 2)
+    else if (throttle < 0) a = h.reversePull * throttle * Math.max(0, 1 - (v / h.reverseSpeed) ** 2)
     c.speed += a * dt
-    const drag = 0.45 + 0.0016 * v * v + (handbrake ? HANDBRAKE : 0)
+    const drag = h.coastDrag + h.airDrag * v * v + (handbrake ? h.handbrake : 0)
     c.speed = Math.sign(c.speed) * Math.max(0, Math.abs(c.speed) - drag * dt)
-    const lock = c.lock / (1 + (v * v) / 60)
-    c.steer += T.MathUtils.clamp(-steer * lock - c.steer, -2.4 * dt, 2.4 * dt)
+    const lock = (c.lock * h.lock) / (1 + (v * v) / h.steerFade)
+    c.steer += T.MathUtils.clamp(-steer * lock - c.steer, -h.steerRate * dt, h.steerRate * dt)
     const turn = (c.speed * Math.tan(c.steer)) / WHEELBASE
     const from = c.yaw
     c.yaw = wrap(c.yaw + turn * dt)
-    const grip = (handbrake ? 1.6 : 11 - 6 * Math.min(1, Math.abs(v) / c.top)) * c.grip
+    const grip =
+      (handbrake ? h.gripHandbrake : h.gripStanding - h.gripLoss * Math.min(1, Math.abs(v) / top)) *
+      (c.grip * h.grip)
     const slip = wrap(c.yaw - c.course)
     c.course = wrap(c.course + slip * Math.min(1, dt * grip))
-    c.speed *= 1 - Math.min(1, Math.abs(slip) * dt * 0.8)
+    c.speed *= 1 - Math.min(1, Math.abs(slip) * dt * h.slideScrub)
 
     // Sub-steps of at most 15 cm can't cross the 32 cm margin round any wall or car.
-    const free = (p: Point, yaw: number) =>
-      outline.every(([x, z]) => {
-        const q = offset(p, yaw, x, -z)
-        return canMove(q, c.floor, true) && !woodenDeck(q)
-      })
     const dist = c.speed * dt,
       n = Math.ceil(Math.abs(dist) / 0.15)
     for (let j = 0; j < n; j++) {
@@ -349,16 +410,22 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
         next = offset(here, c.course, 0, dist / n),
         step = Math.abs(dist / n)
       // Full move, then without the turn, then slide along the obstacle losing speed.
-      const ok = (
-        [
-          [next, c.yaw],
-          [next, from],
-          [[next[0], here[1]], from],
-          [[here[0], next[1]], from],
-        ] as [Point, number][]
-      ).find(
-        ([p, yaw], i) => (i < 2 || Math.hypot(p[0] - here[0], p[1] - here[1]) > step * 0.3) && free(p, yaw),
-      )
+      const tries = [
+        [next, c.yaw],
+        [next, from],
+        [[next[0], here[1]], from],
+        [[here[0], next[1]], from],
+      ] as [Point, number][]
+      const moves = (clear: (p: Point, yaw: number) => boolean) =>
+        tries.find(
+          ([p, yaw], i) =>
+            (i < 2 || Math.hypot(p[0] - here[0], p[1] - here[1]) > step * 0.3) && clear(p, yaw),
+        )
+      let ok = moves((p, yaw) => blocked(p, yaw) === 0)
+      if (!ok && blocked(here, from) > 0) {
+        const touching = blocked(here, from, 0)
+        ok = moves((p, yaw) => blocked(p, yaw, 0) < Math.max(1, touching))
+      }
       if (!ok) {
         if (Math.abs(c.speed) > 2.5) audio.thud(Math.min(1, Math.abs(c.speed) / 14))
         c.speed = Math.abs(c.speed) > 3 ? -c.speed * 0.12 : 0
@@ -376,6 +443,8 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
       }
     }
 
+    c.jam = throttle && !handbrake && Math.abs(c.speed) < 0.6 ? c.jam + dt : 0
+
     // Squat under throttle, dive under braking, lean out of corners.
     const surge = dt ? (c.speed - v) / dt : 0
     c.pitch = T.MathUtils.damp(c.pitch, T.MathUtils.clamp(surge, -10, 7) * 0.0045, 6, dt)
@@ -387,7 +456,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     }
 
     // Four-speed automatic for the rev counter; each change lifts off the gas briefly.
-    const gears = [REVERSE, ...gearRatios.map((r) => r * c.top)]
+    const gears = [h.reverseSpeed, ...gearRatios.map((r) => r * top)]
     const sp = Math.abs(c.speed),
       gear = c.gear
     if (c.speed < -0.3) c.gear = 0
@@ -401,7 +470,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     c.shift = gear !== c.gear && gear && c.gear ? 0.22 : Math.max(0, c.shift - dt)
     // Load: full when pulling hard, easing off as the car nears its pace; none when coasting.
     const pulling = a * Math.sign(c.speed || throttle) > 0 && !c.shift
-    audio.car(c.rpm, pulling ? Math.abs(throttle) * (0.35 + 0.65 * Math.min(1, Math.abs(a) / c.pull)) : 0, sp)
+    audio.car(c.rpm, pulling ? Math.abs(throttle) * (0.35 + 0.65 * Math.min(1, Math.abs(a) / pull)) : 0, sp)
     return Math.abs(dist)
   }
 
@@ -412,6 +481,8 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     enter,
     exit,
     drive,
+    unstick,
+    stuck: () => !!spot && c.jam > 0.8,
     driving: () => !!spot,
     at: (): Point => [c.x, c.z],
     floor: () => c.floor,
