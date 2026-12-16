@@ -1027,7 +1027,9 @@ function init() {
           ? 'Wsiądź'
           : shopDoor
             ? 'Wejdź do Komisu'
-            : 'Hulajnoga'
+            : kamilDoor
+              ? 'Sklep u Kamila'
+              : 'Hulajnoga'
     if (el('rideBtn').textContent !== ride) el('rideBtn').textContent = ride
     // On a phone the button waits until the car has really jammed and stays until it moves again.
     if (car.stuck()) stuckShown = true
