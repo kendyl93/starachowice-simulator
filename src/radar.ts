@@ -1,4 +1,4 @@
-import { angle, distance, map, promenade, estateStart, start, heading, type Path, type Point } from './geo'
+import { angle, distance, map, estateStart, start, heading, type Path, type Point } from './geo'
 import { komis } from './komis'
 import { people } from './actors'
 import { foodStops } from './food'
@@ -120,8 +120,6 @@ export function radar() {
     draw(p, '#514938', p.length === 2 ? 3 : 1.2)
     draw(p, '#ffefd3', p.length === 2 ? 2 : 0)
   }
-  draw(promenade, '#23556a', 5.6)
-  draw(promenade, '#61daff', 3.4)
   function foodIcon(c: CanvasRenderingContext2D, [x, y]: Point, r: number, letter = 'G', fill = '#964a21') {
     c.save()
     c.translate(x, y)
@@ -254,14 +252,6 @@ export function radar() {
     c.save()
     c.lineWidth = 6
     c.lineJoin = 'round'
-    c.strokeStyle = '#225369'
-    c.beginPath()
-    for (const [x, z] of promenade) c.lineTo((x - left) * s, (z - top) * s)
-    c.stroke()
-    c.strokeStyle = '#61daff'
-    c.lineWidth = 3.6
-    c.stroke()
-    c.lineWidth = 6
     c.font = '800 29px Barlow'
     c.strokeStyle = '#161910'
     for (const [text, x, z] of [...atlasLabels[region], ['N ↑', left + 1510 / s, top + 48 / s] as const]) {

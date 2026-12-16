@@ -165,48 +165,4 @@ export function canMove(p: Point, previous?: number, thrown = false, margin = 1)
   )
 }
 
-// Shared by the M map, radar and traversal checks. Follow the street
-// centerlines, including the bends and actual intersections, not a straight GPS line.
-function trace(name: string, from: Point, to: Point): Path {
-  const edges = new Map<string, Point[]>()
-  for (const road of map.roads) {
-    if (road.name !== name) continue
-    road.p.forEach((p, i) => {
-      const neighbors = edges.get(String(p)) ?? []
-      if (i) neighbors.push(road.p[i - 1])
-      if (i + 1 < road.p.length) neighbors.push(road.p[i + 1])
-      edges.set(String(p), neighbors)
-    })
-  }
-  const vertices = [...edges.values()].flat()
-  const nearest = (q: Point) => vertices.reduce((a, b) => (distance(a, q) < distance(b, q) ? a : b))
-  const first = nearest(from),
-    last = nearest(to)
-  const todo: Path[] = [[first]],
-    seen = new Set<string>()
-  for (const path of todo) {
-    const p = path[path.length - 1]
-    if (String(p) === String(last)) return path
-    if (seen.has(String(p))) continue
-    seen.add(String(p))
-    for (const next of edges.get(String(p)) ?? []) todo.push([...path, next])
-  }
-  throw new Error(`Disconnected street in snapshot: ${name}`)
-}
-const turn1: Point = [-160, -201],
-  turn2: Point = [396, -10],
-  turn3: Point = [806, -1186],
-  turn4: Point = [1128, -926]
 export const estateStart: Point = [1170, -1040]
-export const promenade: Path = [
-  start,
-  [-220, -11],
-  [-200.25, -73],
-  [-197.6, -94],
-  ...trace('Władysława Wagnera', [-197.6, -94], turn1),
-  ...trace('Południowa', turn1, turn2),
-  ...trace('Żytnia', turn2, turn3),
-  ...trace('Aleja Świętego Jana Pawła II', turn3, turn4),
-  ...trace('Piotra Wysockiego', turn4, [1171, -983]),
-  estateStart,
-]
