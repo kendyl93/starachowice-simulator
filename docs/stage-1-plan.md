@@ -20,7 +20,7 @@ Agreed with the owner on 2026-12-16 after a kill / fix / pivot review. v2 (WebGP
 
 A minimal demo for the owner to judge the direction. Not polished.
 
-- "JEDŹ" starts you in a taxi on Lelewela. The current menu stays underneath.
+- The yellow taxi is parked next to where v1 spawns you (Wysockiego), marked on the radar and the map. Getting in starts the jobs; getting out cancels the ride. The start menu is v1's, so the game is unchanged for anyone who ignores the taxi.
 - A resident waves you down and names a real place. 3–5 destinations, an arrow, a timer.
 - On arrival: fare plus a speed tip, a voiced thank-you, a złoty counter. Then the next passenger.
 - Out on purpose: new cars, tuning panel, shop, saving, leaderboards, analytics, phone optimisation. Driving stays as it is.

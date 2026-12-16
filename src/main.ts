@@ -103,6 +103,7 @@ function init() {
     return character(scene, i)
   })
   const targetMarker = marker('', true)
+  const cabMarker = marker('Taxi', true)
   const checkpoint = group(scene)
   const gold = new T.MeshBasicMaterial({
     color: 0xffcc13,
@@ -250,7 +251,7 @@ function init() {
       el('guide').textContent = racing()
         ? 'Dokończ wyścig, aby skorzystać z szybkiej podróży.'
         : 'Jedź niebieską trasą przez Żytnią albo wybierz miejsce z listy. G oznacza gastronomię.'
-      drawMap(position, yaw, goal(), stage, online.positions())
+      drawMap(position, yaw, goal(), stage, online.positions(), car.cab())
     } else canvas.focus()
   }
   el('radar').onclick = toggleMap
@@ -679,10 +680,14 @@ function init() {
           (i === 0 ? stage === ready || distance(position, p) < 12 : distance(position, p) < 10),
       )
     })
-    cab.update(
-      { pos: position, floor, speed, driving: car.driving(), yaw, carYaw: car.yaw(), camera, t: elapsed },
-      frameDt,
-    )
+    if (car.inCab() !== cab.active()) {
+      if (car.inCab()) cab.start(position)
+      else cab.stop()
+    }
+    cab.update({ pos: position, floor, speed, yaw, carYaw: car.yaw(), camera, t: elapsed }, frameDt)
+    const parkedCab = car.cab()
+    if (parkedCab) label(cabMarker, parkedCab, land(parkedCab) + 2.9, distance(position, parkedCab) > 4)
+    else cabMarker.hidden = true
     chatter.update(elapsed, camera, position)
     checkpoint.visible = racing()
     targetMarker.hidden = !racing()
@@ -792,20 +797,7 @@ function init() {
   el('dialog').hidden = true
   el('loading').hidden = true
   renderScene()
-  // JEDŹ: straight into the yellow cab on Lelewela, with the first passenger already waving.
-  function hail() {
-    const cabSpot = car.taxi()
-    if (!cabSpot) return
-    car.enter(cabSpot)
-    position = car.at()
-    floor = car.floor()
-    yaw = facing = car.yaw()
-    speed = 0
-    audio.radio(true)
-    audio.ping(520)
-    cab.start(position)
-  }
-  void lobby(online.join).then(({ joined, failed, taxi: hired }) => {
+  void lobby(online.join).then(({ joined, failed }) => {
     starting = false
     if (joined) {
       // Everyone starts on the same spot; spread newcomers a little so bodies do not overlap.
@@ -820,7 +812,6 @@ function init() {
     overlay.hidden = true
     canvas.focus()
     last = performance.now()
-    if (hired) hail()
     if (failed) notify('Nie udało się połączyć z innymi graczami. Grasz sam.', 5)
   })
 }

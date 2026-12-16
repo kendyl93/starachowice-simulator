@@ -9,7 +9,6 @@ type Spot = { p: Point; yaw: number; floor: number; color: number; model: Model;
 const lot: Spot[] = []
 const HALF_W = 0.92,
   HALF_L = 2.12
-// The yellow cab: a parked car in this colour gets a TAXI roof sign once somebody drives it.
 export const TAXI = 0xf2b705
 function roofSign(g: T.Object3D) {
   box(g, 0xfff3d6, 0, 1.64, 0.12, 0.62, 0.15, 0.26)
@@ -220,6 +219,13 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   }
 
   let spot: Spot | undefined, body: ReturnType<typeof rig> | undefined
+  const cab = lot.find((s) => s.color === TAXI),
+    cabSign = new T.Group()
+  if (cab) {
+    roofSign(cabSign)
+    scene.add(cabSign)
+    settle(cabSign, cab.p, cab.yaw, cab.floor)
+  }
   const c = {
     x: 0,
     z: 0,
@@ -258,7 +264,10 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     place(s, false)
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
     body = rig(scene, s.model, s.color)
-    if (s.color === TAXI) roofSign(body.g)
+    if (s.color === TAXI) {
+      roofSign(body.g)
+      cabSign.visible = false
+    }
     const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
     Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, course: s.yaw, speed: 0, steer: 0, floor: s.floor })
     Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850 })
@@ -285,6 +294,10 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     }
     Object.assign(spot, { p, yaw: c.yaw, floor: c.floor, shape, moved: true })
     place(spot)
+    if (spot === cab) {
+      settle(cabSign, p, c.yaw, c.floor)
+      cabSign.visible = true
+    }
     moved.push(spot)
     scene.remove(body!.g)
     spot = body = undefined
@@ -394,7 +407,8 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
 
   return {
     near,
-    taxi: () => lot.find((s) => s.color === TAXI),
+    cab: () => (cab && cab !== spot ? cab.p : null),
+    inCab: () => !!cab && cab === spot,
     enter,
     exit,
     drive,

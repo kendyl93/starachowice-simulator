@@ -467,7 +467,7 @@ export function streetFurniture(g: T.Group) {
   streets(g)
   parking(g)
   lelewelaStreet(g, car)
-  parkCar([1242, -945.5], 1.46, TAXI)
+  parkCar([1175.55, -1040.32], 1.5759, TAXI)
   miodowaStreet(g)
   for (const { p, kind } of map.sports) {
     if (p[0][1] > -525 || p.length < 4) continue
