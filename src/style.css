@@ -339,7 +339,9 @@ kbd {
   bottom: calc(var(--pad) + 110px);
   transform: translateX(-50%);
   padding: 9px 16px 7px;
-  font: 700 24px/1 Teko, sans-serif;
+  font:
+    700 24px/1 Teko,
+    sans-serif;
   color: var(--paper);
   background: #0a0a08d9;
   border-left: 4px solid var(--gold);
@@ -955,7 +957,9 @@ nav #online::before {
   gap: 24px;
 }
 #taxi-cash {
-  font: 700 30px/1 Teko, sans-serif;
+  font:
+    700 30px/1 Teko,
+    sans-serif;
   color: var(--paper);
   letter-spacing: 0.5px;
 }
@@ -967,7 +971,9 @@ nav #online::before {
   display: flex;
   flex-direction: column;
   align-items: center;
-  font: 700 26px/1 Teko, sans-serif;
+  font:
+    700 26px/1 Teko,
+    sans-serif;
   white-space: nowrap;
 }
 #taxi-arrow {
@@ -1001,9 +1007,139 @@ nav #online::before {
   max-width: 90vw;
 }
 #taxi-result b {
-  font: 400 clamp(44px, 7vw, 78px)/1 'Pirata One', serif;
+  font:
+    400 clamp(44px, 7vw, 78px)/1 'Pirata One',
+    serif;
   color: var(--gold);
 }
 #taxi-result span {
-  font: 700 clamp(20px, 3vw, 28px)/1.1 Teko, sans-serif;
+  font:
+    700 clamp(20px, 3vw, 28px)/1.1 Teko,
+    sans-serif;
+}
+
+#taxi-goal {
+  margin-top: 2px;
+  font:
+    700 22px/1.1 Teko,
+    sans-serif;
+  color: var(--gold);
+  letter-spacing: 0.3px;
+}
+
+/* Komis: the car shop panel. Sits in #overlay like the dialog and the start panel. */
+#overlay #shop {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#shop .eyebrow {
+  justify-content: space-between;
+}
+#shop-cash {
+  font:
+    700 30px/1 Teko,
+    sans-serif;
+  color: var(--paper);
+  letter-spacing: 0.5px;
+}
+#shop h3 {
+  margin: 14px 0 4px;
+  font:
+    700 18px/1 Teko,
+    sans-serif;
+  letter-spacing: 1.65px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#shop ul {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#shop li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 14px;
+  padding: 9px 0;
+  border-top: 1px solid #3a3225;
+}
+#shop li b {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  font:
+    700 26px/1 Teko,
+    sans-serif;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+#shop li em {
+  font-style: normal;
+  font-size: 22px;
+  color: var(--gold);
+}
+#shop li small {
+  display: block;
+  margin-top: 2px;
+  font-size: 15px;
+  line-height: 1.25;
+  color: #d9cfb6;
+}
+#shop li button,
+#shop-actions button {
+  min-width: 96px;
+  min-height: 44px;
+  padding: 8px 14px 4px;
+  border: 2px solid var(--gold);
+  font:
+    700 22px/1 Teko,
+    sans-serif;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+#shop li button.primary:not(:disabled) {
+  background: var(--gold);
+  color: #12110e;
+}
+#shop li button.primary:not(:disabled):hover {
+  background: var(--paper);
+  border-color: var(--paper);
+}
+#shop li button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+#shop-msg {
+  min-height: 1.4em;
+  margin-top: 10px;
+  font-size: 15px;
+  color: #e8b36a;
+}
+#shop-actions {
+  margin-top: 8px;
+}
+@media (max-width: 700px) {
+  #overlay #shop {
+    padding: 18px 18px 16px;
+  }
+  #shop h2 {
+    font-size: 36px;
+    margin: 2px 0 6px;
+  }
+  #shop li {
+    gap: 10px;
+    padding: 7px 0;
+  }
+  #shop li b {
+    font-size: 24px;
+  }
+  #shop li small {
+    font-size: 14px;
+  }
+  #shop li button,
+  #shop-actions button {
+    min-width: 84px;
+  }
 }

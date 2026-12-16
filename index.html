@@ -28,6 +28,7 @@
         <div class="eyebrow"><span id="taxi-state">Wolny</span><b id="taxi-cash">0 zł</b></div>
         <h2 id="taxi-to"></h2>
         <div id="taxi-time"></div>
+        <div id="taxi-goal"></div>
       </section>
       <div id="taxi-nav" hidden>
         <svg id="taxi-arrow" viewBox="0 0 24 24" aria-hidden="true">
@@ -177,6 +178,16 @@
             <button id="cancel" type="button">Wróć</button>
           </div>
         </form>
+      </section>
+      <section id="shop" class="glass" role="dialog" aria-modal="true" aria-labelledby="shop-title" hidden>
+        <div class="eyebrow"><span>Komis • Jelenia</span><b id="shop-cash"></b></div>
+        <h2 id="shop-title">Komis</h2>
+        <h3 id="shop-sale-title">Na sprzedaż</h3>
+        <ul id="shop-sale"></ul>
+        <h3>Twoje taksówki</h3>
+        <ul id="shop-owned"></ul>
+        <div id="shop-msg" role="status"></div>
+        <div id="shop-actions"><button id="shop-close" type="button">Zamknij</button></div>
       </section>
       <section id="dialog" class="glass" role="dialog" aria-modal="true" aria-labelledby="title">
         <div id="tag" class="eyebrow">Starachowice</div>

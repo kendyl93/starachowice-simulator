@@ -5,6 +5,7 @@ import { group } from './art'
 import { gameAudio } from './audio'
 import { belfry } from './bells'
 import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
+import { modelName } from './carModels'
 import { sunlight } from './environment'
 import {
   angle,
@@ -26,10 +27,13 @@ import {
   woodenDeck,
   type Point,
 } from './geo'
+import { komis } from './komis'
 import { lobby } from './lobby'
 import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
 import { destinations, radar } from './radar'
+import { shop } from './shop'
+import { taxis } from './taxis'
 import { passersby, speech } from './speech'
 import { taxi } from './taxi'
 import { town } from './town'
@@ -70,6 +74,7 @@ function init() {
   const updateWorld = world(scene)
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio)
+  const store = shop((id) => car.setCab(taxis[id].model))
   if (new URLSearchParams(location.search).has('tune')) void import('./tuning').then((m) => m.tuning())
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
@@ -162,9 +167,29 @@ function init() {
   function close() {
     audio.stopSpeech()
     overlay.hidden = true
+    el('shop').hidden = true
+    el('dialog').hidden = false
     canvas.focus()
     keys.clear()
   }
+  // Everything that runs in the world goes quiet while a panel is open.
+  function halt() {
+    chatter.hush()
+    online.closeChat()
+    audio.drive(0)
+    audio.cars([])
+    keys.clear()
+    dragging = false
+  }
+  function openShop() {
+    halt()
+    store.open()
+    el('dialog').hidden = true
+    el('shop').hidden = false
+    overlay.hidden = false
+    el('shop-close').focus()
+  }
+  el('shop-close').onclick = close
   function dialog(
     tag: string,
     title: string,
@@ -173,12 +198,7 @@ function init() {
     accept?: () => void,
     back = 'Wróć',
   ) {
-    chatter.hush()
-    online.closeChat()
-    audio.drive(0)
-    audio.cars([])
-    keys.clear()
-    dragging = false
+    halt()
     overlay.hidden = false
     el('tag').textContent = tag
     el('title').textContent = title
@@ -341,6 +361,7 @@ function init() {
   // E: leave the car, else get off the scooter, else take a car within reach, else summon the scooter.
   const enterable = () =>
     !riding && !racing() && !height && !car.driving() ? car.near(position, floor) : undefined
+  const atKomis = () => !riding && !racing() && !height && !car.driving() && komis.near(position)
   function use() {
     if (car.driving()) {
       if (Math.abs(car.speed()) > 2.5) return notify('Zatrzymaj auto, żeby wysiąść')
@@ -352,6 +373,7 @@ function init() {
       audio.radio(false)
       return audio.ping(410)
     }
+    if (atKomis()) return openShop()
     const spot = enterable()
     if (!spot) return toggleRide()
     car.enter(spot)
@@ -653,6 +675,8 @@ function init() {
       stride,
       airborne: height > 0,
       carColor: car.color(),
+      carModel: modelName(car.model()) ?? 'sedan',
+      taxi: car.inCab(),
     })
     player.root.rotation.y = facing
     player.animate(elapsed, step, stride, riding, height > 0)
@@ -760,7 +784,7 @@ function init() {
       }
     }
     if (elapsed - lastMap > 0.05) {
-      drawMap(position, yaw, goal(), stage, online.positions())
+      drawMap(position, yaw, goal(), stage, online.positions(), car.cab())
       lastMap = elapsed
       const minutes = 16 * 60 + ((90 + Math.floor(elapsed / 10)) % 180)
       // MBNP bells: a short peal every quarter, a long one on the hour.
@@ -776,18 +800,28 @@ function init() {
         `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
     }
     const i = nearest(),
-      spot = i < 0 && enterable()
+      spot = i < 0 && enterable(),
+      shopDoor = i < 0 && !spot && atKomis()
     const notice = el('notice')
-    notice.hidden = i < 0 && !spot && elapsed >= warnUntil
+    notice.hidden = i < 0 && !spot && !shopDoor && elapsed >= warnUntil
     if (i >= 0) notice.innerHTML = `<kbd>F</kbd> Rozmawiaj • ${people[i].name}`
     else if (spot) notice.innerHTML = '<kbd>E</kbd> Wsiądź • samochód'
+    else if (shopDoor) notice.innerHTML = '<kbd>E</kbd> Wejdź • Komis'
     else if (!notice.hidden) notice.textContent = warning
     const driving = car.driving()
     el('speed').hidden = !riding && !driving
     el('speed').querySelector('div')!.textContent = driving ? audio.station() : 'Kukiryniarz'
     if (riding || driving)
       el('speed').querySelector('b')!.textContent = String(Math.round(Math.abs(speed) * 3.6))
-    el('mount').textContent = driving ? 'Wysiądź' : riding ? 'Zsiądź' : spot ? 'Wsiądź' : 'Hulajnoga'
+    el('mount').textContent = driving
+      ? 'Wysiądź'
+      : riding
+        ? 'Zsiądź'
+        : spot
+          ? 'Wsiądź'
+          : shopDoor
+            ? 'Komis'
+            : 'Hulajnoga'
     el('shift').parentElement!.hidden = driving
     el('radioKey').hidden = el('radioBtn').hidden = !driving
     el('unstick').hidden = !driving || Math.abs(speed) > 2

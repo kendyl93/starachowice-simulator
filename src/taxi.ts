@@ -2,7 +2,9 @@ import * as T from 'three'
 import { character } from './actors'
 import { group } from './art'
 import { angle, canMove, distance, estateStart, land, map, offset, type Point } from './geo'
+import { nextGoal, persist, prices, save } from './save'
 import type { speech, Speaker } from './speech'
+import { taxis } from './taxis'
 
 type Place = { name: string; at: Point; ask: string }
 // Real places on the map, each right on a street a car can reach.
@@ -28,7 +30,8 @@ const thanks = ['Miłego dnia życzę!', 'Kłaniam się! Pozdrowienia dla mamy.'
 const PICKUP_RANGE = 8,
   ZONE = 6.5,
   STOPPED = 1.5,
-  PAUSE = 4.5
+  PAUSE = 4.5,
+  HINT_PAUSE = 8
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 const el = (id: string) => document.getElementById(id)!
@@ -83,8 +86,8 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     kerb: Point = [0, 0],
     lastDrop = -1,
     rides = 0,
-    cash = 0,
     earned = 0,
+    pause = PAUSE,
     since = 0,
     clockStart = 0,
     paidAt = 0,
@@ -159,7 +162,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     const taken = since - clockStart
     const tip = taken < ride.par ? Math.max(1, Math.round(ride.fare * 0.6 * (1 - taken / ride.par))) : 0
     earned = ride.fare + tip
-    cash += earned
+    save.cash += earned
     rides++
     lastDrop = places.indexOf(ride.to)
     state = 'paid'
@@ -177,6 +180,17 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
       (tip
         ? `<span>+ ${tip} zł napiwku za szybką jazdę (${clock(taken)})</span>`
         : `<span>Bez napiwku: ${clock(taken)}. Szybciej niż ${clock(ride.par)} dostaniesz napiwek.</span>`)
+    // The first paid ride, once ever: where the next taxi is sold.
+    const want = nextGoal(save)
+    pause = PAUSE
+    if (want && !save.hinted) {
+      save.hinted = true
+      pause = HINT_PAUSE
+      const hint = document.createElement('span')
+      hint.textContent = `W komisie na Jeleniej: ${taxis[want].lower} za ${prices[want]} zł.`
+      banner.append(hint)
+    }
+    persist()
     banner.hidden = false
   }
 
@@ -217,7 +231,7 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     } else {
       pose(body(ride.rider), kerb, angle(kerb, c.pos), c.t, false)
       speaker.pos = kerb
-      if (c.t - paidAt > PAUSE) {
+      if (c.t - paidAt > pause) {
         hide()
         el('taxi-result').hidden = true
         next(c.pos)
@@ -228,7 +242,13 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     if (active) zone.position.set(goal[0], land(goal) + 0.08, goal[1])
     const m = Math.round(distance(c.pos, goal))
     // Panel and arrow.
-    el('taxi-cash').textContent = `${cash} zł`
+    el('taxi-cash').textContent = `${save.cash} zł`
+    const want = nextGoal(save)
+    el('taxi-goal').hidden = !want
+    if (want)
+      el('taxi-goal').textContent =
+        `Do ${taxis[want].to}: ${save.cash} / ${prices[want]} zł` +
+        (save.cash >= prices[want] ? ' • jedź do komisu na Jeleniej!' : '')
     if (state === 'wait') {
       el('taxi-state').textContent = 'Wolny'
       el('taxi-to').textContent = 'Pasażer macha do ciebie'

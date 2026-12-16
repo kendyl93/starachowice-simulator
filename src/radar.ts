@@ -1,4 +1,5 @@
 import { angle, distance, map, promenade, estateStart, start, heading, type Path, type Point } from './geo'
+import { komis } from './komis'
 import { people } from './actors'
 import { foodStops } from './food'
 
@@ -9,6 +10,7 @@ export const destinations: { name: string; point: Point; yaw: number; pitch?: nu
   { name: 'Parking i budki', point: [-197.6, -94], yaw: -1.12 },
   { name: 'Molo', point: start, yaw: heading, pitch: 0.207 },
   { name: 'Lelewela', point: [1226, -947], yaw: -2.13, pitch: -0.052 },
+  { name: 'Komis', point: komis.door, yaw: angle(komis.door, komis.at(komis.length / 2, 0)) },
 ]
 // Another player, for the radar and the map: drawn as an arrow in their jacket colour.
 export type Marker = { pos: Point; yaw: number; name: string; color: string }
@@ -173,10 +175,14 @@ export function radar() {
         d = distance(p, pos) * 2
       if (d < 201) foodIcon(ctx, [-Math.sin(a) * d, -Math.cos(a) * d], 16)
     }
-    if (cab) {
-      const a = angle(p, cab) - yaw,
-        d = distance(p, cab) * 2
-      if (d < 201) foodIcon(ctx, [-Math.sin(a) * d, -Math.cos(a) * d], 16, 'T', '#d9a206')
+    for (const [spot, letter] of [
+      [cab, 'T'],
+      [komis.centre, 'K'],
+    ] as const) {
+      if (!spot) continue
+      const a = angle(p, spot) - yaw,
+        d = distance(p, spot) * 2
+      if (d < 201) foodIcon(ctx, [-Math.sin(a) * d, -Math.cos(a) * d], 16, letter, '#d9a206')
     }
     north.style.left = `${50 + 50 * Math.sin(yaw)}%`
     north.style.top = `${50 - 50 * Math.cos(yaw)}%`
@@ -272,14 +278,18 @@ export function radar() {
     }
     people.slice(1).forEach((n) => mark(n.pos, '#fbf8e7', 7))
     foodStops.forEach(({ pos: [x, z] }) => foodIcon(c, [(x - left) * s, (z - top) * s], 15))
-    if (cab) {
-      foodIcon(c, [(cab[0] - left) * s, (cab[1] - top) * s], 15, 'T', '#d9a206')
+    for (const [spot, letter, label] of [
+      [cab, 'T', 'Taxi'],
+      [komis.centre, 'K', 'Komis'],
+    ] as const) {
+      if (!spot) continue
+      foodIcon(c, [(spot[0] - left) * s, (spot[1] - top) * s], 15, letter, '#d9a206')
       c.font = '800 28px Barlow'
       c.lineWidth = 6
       c.strokeStyle = '#161910'
       c.fillStyle = '#fef1d8'
-      c.strokeText('Taxi', (cab[0] - left) * s + 20, (cab[1] - top) * s + 10)
-      c.fillText('Taxi', (cab[0] - left) * s + 20, (cab[1] - top) * s + 10)
+      c.strokeText(label, (spot[0] - left) * s + 20, (spot[1] - top) * s + 10)
+      c.fillText(label, (spot[0] - left) * s + 20, (spot[1] - top) * s + 10)
     }
     c.font = '800 28px Barlow'
     for (const q of players) {

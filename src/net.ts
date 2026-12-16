@@ -10,7 +10,8 @@ import type { Room } from './room'
 // by the host, need no change here.
 //   hello  { id, name }                        sent on joining, then every few seconds
 //   roster { host, players: [{ id, name }] }   the host's answer to a first hello
-//   pose   { id, t, x, y, z, yaw, mode, stride, airborne, carColor? }
+//   pose   { id, t, x, y, z, yaw, mode, stride, airborne, carColor?, carModel?, taxi? }
+//          carModel is a name from carModels.ts (older clients send none: a sedan); taxi puts the roof sign on
 //   chat   { id, text, t }
 //   leave  { id }
 export type Mode = 'walk' | 'scooter' | 'car'

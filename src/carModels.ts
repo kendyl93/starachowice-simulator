@@ -50,5 +50,12 @@ export const models = {
   van: load('van'),
 }
 
+export type ModelName = keyof typeof models
+const names = new Map<Model, ModelName>((Object.keys(models) as ModelName[]).map((k) => [models[k], k]))
+export const modelName = (m: Model | undefined) => (m ? names.get(m) : undefined)
+// A name from another player's message, or undefined for anything that is not one of ours.
+export const modelByName = (name: unknown): Model | undefined =>
+  typeof name === 'string' && Object.hasOwn(models, name) ? models[name as ModelName] : undefined
+
 // Typical Polish car colours: silver, white, black, dark blue, red, dark green, graphite.
 export const paintColors = [0xb4b8bb, 0xe6e6e1, 0x1f2124, 0x1f3556, 0x9a2a2a, 0x2f4a3a, 0x474b50]

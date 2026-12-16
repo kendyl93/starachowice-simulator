@@ -6,9 +6,15 @@
 - Per-car values (`top`, `pull`, `lock`, `grip`): `carKinds` in `src/traffic.ts`. The `topSpeed`, `pull`, `lock` and `grip` entries in `handling` multiply them.
 - `src/handling.test.ts` pins both tables. A failing test there means someone changed driving numbers. Only the owner approves that.
 
+## SUV (provisional)
+
+The SUV taxi bought at the Komis has no tuned numbers yet. Its `carKinds` entry (`top` 26.5, `pull` 5.2, `lock` 0.54, `grip` 0.93) is the midpoint of the sedan and the pickup, so it drives heavy and stable. The owner replaces it with numbers from `?tune`. Parked SUVs around town drive with the same entry.
+
+`carKinds` holds every car the player can drive. `roadKinds` is its first four entries, the ones AI traffic, the parked rows and the network know: the network sends a kind as an index into `roadKinds` and puts buses after it, so a car only the player drives goes after those four.
+
 ## Tuning panel
 
-Open the game with `?tune` at the end of the address. The panel code is a separate chunk loaded only then, so the normal game pays nothing. A, B and C are blind-test presets (grippy, drifty, heavy) and never apply unless chosen. Presets are data in `src/tuning.ts`.
+Open the game with `?tune` at the end of the address. The panel code is a separate chunk loaded only then, so the normal game pays nothing. The panel tunes the shared values in `handling`; each car's own values multiply them, so it applies to the SUV and every other car you are driving. A, B and C are blind-test presets (grippy, drifty, heavy) and never apply unless chosen. Presets are data in `src/tuning.ts`.
 
 ## Wedged car
 

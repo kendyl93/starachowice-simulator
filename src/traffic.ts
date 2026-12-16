@@ -195,9 +195,25 @@ export const carKinds: {
     limitMult: 1.25,
     accel: 3.6,
   },
+  // PROVISIONAL: halfway between the sedan and the pickup, until the owner tunes it with ?tune.
+  // Only the player drives it (the SUV taxi, and parked SUVs); AI traffic never uses it.
+  {
+    model: models.suv,
+    len: 2.4,
+    wid: 0.98,
+    top: 26.5,
+    pull: 5.2,
+    lock: 0.54,
+    grip: 0.93,
+    limitMult: 0.9,
+    accel: 2.3,
+  },
 ]
-// Valid `kind` values in a CarRow: a carKinds index, or carKinds.length + a bus model index.
-export const KIND_COUNT = carKinds.length + BUS_KINDS
+// The kinds AI traffic, the generic parked rows and the network know. The network sends an index into
+// this list (buses follow it), so a new player-only kind goes after the first four in `carKinds`.
+export const roadKinds = carKinds.slice(0, 4)
+// Valid `kind` values in a CarRow: a roadKinds index, or roadKinds.length + a bus model index.
+export const KIND_COUNT = roadKinds.length + BUS_KINDS
 
 // Graph vertices are OSM nodes; ways sharing a node form an intersection.
 function graph() {
@@ -276,7 +292,7 @@ export function traffic(scene: T.Scene) {
   const edges = nodes.flatMap((n, from) => n.next.map((e) => ({ from, ...e })))
   console.info(`Traffic: ${streets} streets, ${edges.length / 2} edges, ${nodes.length} nodes`)
 
-  const carFleets = carKinds.map(({ model }) => {
+  const carFleets = roadKinds.map(({ model }) => {
     const pair = fleet(scene, model, FLEET)
     for (const m of pair) m.frustumCulled = false
     return pair
@@ -405,7 +421,7 @@ export function traffic(scene: T.Scene) {
     const start = offset(a, yaw, e.lane, 0),
       [x, z] = offset(start, yaw, 0, distance(a, b) * t)
     const paint = Math.floor(Math.random() * colors.length),
-      kind = Math.floor(Math.random() * carKinds.length)
+      kind = Math.floor(Math.random() * roadKinds.length)
     const c: Car = {
       id: made++,
       paint,
@@ -424,8 +440,8 @@ export function traffic(scene: T.Scene) {
       ghost: 0,
       color: new T.Color(colors[paint]),
       inside: false,
-      len: carKinds[kind].len,
-      wid: carKinds[kind].wid,
+      len: roadKinds[kind].len,
+      wid: roadKinds[kind].wid,
     }
     extend(c)
     cars.push(c)
@@ -622,10 +638,12 @@ export function traffic(scene: T.Scene) {
         far = ahead(c, f, 14 * reach)
       const bend = Math.abs(wrap(angle([c.x, c.z], far) - c.yaw))
       const baseLimit = c.lim[c.i] * Math.max(0.35, 1 - bend * 0.9)
-      const limit = c.bus ? baseLimit : Math.min(baseLimit * carKinds[c.kind].limitMult, carKinds[c.kind].top)
+      const limit = c.bus
+        ? baseLimit
+        : Math.min(baseLimit * roadKinds[c.kind].limitMult, roadKinds[c.kind].top)
       const target = Math.min(limit, Math.max(0, (gap - 1.2) * 0.9))
       const before = c.speed
-      c.speed += T.MathUtils.clamp(target - c.speed, -9 * dt, (c.bus ? 1.4 : carKinds[c.kind].accel) * dt)
+      c.speed += T.MathUtils.clamp(target - c.speed, -9 * dt, (c.bus ? 1.4 : roadKinds[c.kind].accel) * dt)
       // Steer per metre travelled. Never move into the player, the scooter or a car.
       c.blocker = blocker && gap < 3 ? blocker : undefined
       const { x, z, yaw } = c,
@@ -655,7 +673,7 @@ export function traffic(scene: T.Scene) {
     }
   }
   function draw() {
-    const counts = carKinds.map(() => 0).concat(coaches.map(() => 0))
+    const counts = roadKinds.map(() => 0).concat(coaches.map(() => 0))
     for (const c of cars) {
       const axle = c.len * 0.64,
         front = offset([c.x, c.z], c.yaw, 0, axle),
@@ -666,9 +684,9 @@ export function traffic(scene: T.Scene) {
       pose.position.set(c.x, (hf + hr) / 2 + 0.045, c.z)
       pose.rotation.set(Math.atan2(hf - hr, 2 * axle) + T.MathUtils.clamp(c.lean, -6, 6) * 0.004, c.yaw, 0)
       pose.updateMatrix()
-      const kind = c.bus ? carKinds.length + c.bus.model : c.kind,
-        [paint, rest] = kind < carKinds.length ? carFleets[kind] : coaches[kind - carKinds.length],
-        max = kind < carKinds.length ? FLEET : COACHES,
+      const kind = c.bus ? roadKinds.length + c.bus.model : c.kind,
+        [paint, rest] = kind < roadKinds.length ? carFleets[kind] : coaches[kind - roadKinds.length],
+        max = kind < roadKinds.length ? FLEET : COACHES,
         i = counts[kind]++
       if (i >= max) continue
       paint.setMatrixAt(i, pose.matrix)
@@ -693,8 +711,8 @@ export function traffic(scene: T.Scene) {
       .sort((a, b) => a[0] - b[0])
       .map(([, c]) => c)
 
-  // The keeper's side of the network: every car and bus, rounded. `kind` is a carKinds index,
-  // or carKinds.length + the bus model.
+  // The keeper's side of the network: every car and bus, rounded. `kind` is a roadKinds index,
+  // or roadKinds.length + the bus model.
   const snapshot = (): CarRow[] =>
     cars.map((c) => [
       c.id,
@@ -702,7 +720,7 @@ export function traffic(scene: T.Scene) {
       round(c.z),
       round(c.yaw, 3),
       round(c.speed, 1),
-      c.bus ? carKinds.length + c.bus.model : c.kind,
+      c.bus ? roadKinds.length + c.bus.model : c.kind,
       c.bus ? routes.indexOf(c.bus.run) : c.paint,
     ])
   // Everyone else's side: put the cars where the keeper has them, adding and removing to match.
@@ -711,11 +729,11 @@ export function traffic(scene: T.Scene) {
     for (let i = cars.length - 1; i >= 0; i--) if (!ids.has(cars[i].id)) drop(i)
     for (const [id, x, z, yaw, speed, kind, look] of rows) {
       let c = cars.find((c) => c.id === id)
-      const busModel = kind - carKinds.length,
+      const busModel = kind - roadKinds.length,
         bus = busModel >= 0,
         run = bus ? routes[look] : undefined
       if (bus && !run) continue
-      if (!c || (c.bus ? carKinds.length + c.bus.model : c.kind) !== kind) {
+      if (!c || (c.bus ? roadKinds.length + c.bus.model : c.kind) !== kind) {
         if (c) drop(cars.indexOf(c))
         c = {
           id,
@@ -735,8 +753,8 @@ export function traffic(scene: T.Scene) {
           ghost: 0,
           color: new T.Color(bus ? paints[busModel] : colors[look % colors.length]),
           inside: false,
-          len: bus ? LENGTH / 2 : carKinds[kind].len,
-          wid: bus ? WIDTH / 2 : carKinds[kind].wid,
+          len: bus ? LENGTH / 2 : roadKinds[kind].len,
+          wid: bus ? WIDTH / 2 : roadKinds[kind].wid,
           bus: run && { run, model: busModel, next: 0, dwell: 0, look: sign(run) },
         }
         cars.push(c)

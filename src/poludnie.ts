@@ -1,10 +1,12 @@
 import * as T from 'three'
 import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from './art'
-import { parkCar, TAXI } from './car'
+import { parkCar, TAXI, taxiSpot } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import { miodowaBuilding, miodowaStreet } from './miodowa'
 import { models, paintColors } from './carModels'
-import { carKinds } from './traffic'
+import { save } from './save'
+import { taxis } from './taxis'
+import { roadKinds } from './traffic'
 import {
   angle,
   block,
@@ -349,7 +351,7 @@ export function estateBuilding(g: T.Group, b: Building) {
 }
 
 // Cycle through an SUV and a van plus every body shape AI traffic and the generic parked rows use.
-const kinds = [models.suv, models.van, ...carKinds.map((k) => k.model)]
+const kinds = [models.suv, models.van, ...roadKinds.map((k) => k.model)]
 function car(_: T.Group, p: Point, yaw: number, i: number) {
   parkCar(p, yaw, paintColors[i % paintColors.length], kinds[i % kinds.length])
 }
@@ -435,7 +437,7 @@ export function streetFurniture(g: T.Group) {
   streets(g)
   parking(g)
   lelewelaStreet(g, car)
-  parkCar([1175.55, -1040.32], 1.5759, TAXI)
+  parkCar(taxiSpot.p, taxiSpot.yaw, TAXI, taxis[save.selected].model)
   miodowaStreet(g)
   for (const { p, kind } of map.sports) {
     if (p[0][1] > -525 || p.length < 4) continue
