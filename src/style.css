@@ -81,6 +81,9 @@ a:hover {
 #brand,
 #stats,
 .marker,
+#taxi,
+#taxi-nav,
+#taxi-result,
 #notice,
 #speed,
 #overlay h2,
@@ -112,7 +115,8 @@ h1,
   text-transform: uppercase;
   letter-spacing: 4px;
 }
-#quest {
+#quest,
+#taxi {
   position: absolute;
   left: var(--pad);
   top: var(--pad);
@@ -136,7 +140,8 @@ h1,
   width: 18px;
   margin-top: -4px;
 }
-#quest h2 {
+#quest h2,
+#taxi h2 {
   font:
     700 32px/1.1 Teko,
     sans-serif;
@@ -590,10 +595,12 @@ kbd {
     display: none;
   }
   #quest,
+  #taxi,
   #brand {
     scale: 0.86;
   }
-  #quest {
+  #quest,
+  #taxi {
     transform-origin: top left;
   }
   #brand {
@@ -604,7 +611,8 @@ kbd {
   }
 }
 @media (max-width: 700px) {
-  #quest {
+  #quest,
+  #taxi {
     scale: 0.65;
   }
   #stats {
@@ -922,4 +930,98 @@ nav #online::before {
     bottom: auto;
     top: calc(var(--pad) + 120px);
   }
+}
+
+/* Taxi demo: start button, job panel, direction arrow and fare banner. */
+#taxi .eyebrow {
+  justify-content: space-between;
+  gap: 24px;
+}
+#taxi-cash {
+  font: 700 30px/1 Teko, sans-serif;
+  color: var(--paper);
+  letter-spacing: 0.5px;
+}
+#taxi-nav {
+  position: absolute;
+  left: 50%;
+  top: var(--pad);
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  font: 700 26px/1 Teko, sans-serif;
+  white-space: nowrap;
+}
+#taxi-arrow {
+  width: 54px;
+  height: 54px;
+  fill: var(--gold);
+  stroke: #0c0b09;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  filter: drop-shadow(0 2px 2px #000a);
+}
+@media (max-width: 700px) {
+  #taxi-nav {
+    top: 124px;
+  }
+  #taxi-arrow {
+    width: 42px;
+    height: 42px;
+  }
+}
+#taxi-result {
+  position: absolute;
+  left: 50%;
+  top: 34%;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 4px;
+  max-width: 90vw;
+}
+#taxi-result b {
+  font: 400 clamp(44px, 7vw, 78px)/1 'Pirata One', serif;
+  color: var(--gold);
+}
+#taxi-result span {
+  font: 700 clamp(20px, 3vw, 28px)/1.1 Teko, sans-serif;
+}
+#start #taxi-go {
+  display: block;
+  width: 100%;
+  margin-top: 22px;
+  padding: 16px 15px 10px;
+  background: var(--gold);
+  border: 2px solid var(--gold);
+  color: #12110e;
+  font: 700 56px/1 Teko, sans-serif;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+#start #taxi-go:hover {
+  background: var(--paper);
+  border-color: var(--paper);
+  color: #12110e;
+}
+#start-choice .actions {
+  margin-top: 16px;
+  gap: 12px;
+}
+#start-choice .actions button,
+#start-choice .actions button:first-child {
+  flex: 1;
+  background: none;
+  color: var(--paper);
+  border: 1px solid #efb55266;
+  font-size: 18px;
+  padding: 8px 10px 5px;
+}
+#start-choice .actions button:hover {
+  color: var(--gold);
+  background: none;
+  border-color: var(--gold);
 }
