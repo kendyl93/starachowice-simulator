@@ -575,11 +575,11 @@ function init() {
   const strip = el('strip'),
     wheel = strip.querySelector('i')!
   let stripPointer = -1,
-    wheelSteer = 0
+    wheelSteer = 0,
+    stripBox = strip.getBoundingClientRect(),
+    reach = 1
   function setStrip(clientX: number) {
-    const r = strip.getBoundingClientRect(),
-      reach = (r.width - wheel.offsetWidth) / 2,
-      across = T.MathUtils.clamp((clientX - r.left - r.width / 2) / reach, -1, 1)
+    const across = T.MathUtils.clamp((clientX - stripBox.left - stripBox.width / 2) / reach, -1, 1)
     wheelSteer = ease(across)
     wheel.style.transform = `translateX(${across * reach}px)`
   }
@@ -590,6 +590,8 @@ function init() {
   }
   strip.addEventListener('pointerdown', (e) => {
     if (!overlay.hidden || !atlas.hidden) return
+    stripBox = strip.getBoundingClientRect()
+    reach = (stripBox.width - wheel.offsetWidth) / 2
     stripPointer = e.pointerId
     strip.setPointerCapture(e.pointerId)
     setStrip(e.clientX)
@@ -601,35 +603,61 @@ function init() {
     strip.addEventListener(end, (e) => {
       if ((e as PointerEvent).pointerId === stripPointer) releaseStrip()
     })
-  const pedals: (() => void)[] = []
-  for (const [id, code] of [
+  // A thumb rolls between the pedals without lifting, so a pedal is whatever each finger is over now
+  // (a finger between two pedals keeps its last one), and the brake beats the gas.
+  const pedalKeys = [
     ['gasBtn', 'KeyW'],
     ['brakeBtn', 'KeyS'],
     ['handBtn', 'Space'],
-  ] as const) {
-    const pedal = el(id),
-      down = new Set<number>()
-    const sync = () => {
-      pedal.classList.toggle('on', down.size > 0)
-      if (down.size) keys.add(code)
-      else keys.delete(code)
+  ] as const
+  const fingers = new Map<number, string>(),
+    pressed = new Set<string>()
+  let pedalBoxes: [string, DOMRect][] = []
+  function refreshPedals() {
+    const over = new Set(fingers.values())
+    for (const [id, code] of pedalKeys) {
+      el(id).classList.toggle('on', over.has(code))
+      if (over.has(code) && !(code === 'KeyW' && over.has('KeyS'))) {
+        keys.add(code)
+        pressed.add(code)
+      } else if (pressed.delete(code)) keys.delete(code)
     }
-    pedal.addEventListener('pointerdown', (e) => {
-      if (!overlay.hidden || !atlas.hidden) return
-      pedal.setPointerCapture(e.pointerId)
-      down.add(e.pointerId)
-      sync()
-    })
-    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
-      pedal.addEventListener(end, (e) => {
-        if (down.delete((e as PointerEvent).pointerId)) sync()
-      })
-    pedals.push(() => {
-      if (!down.size) return
-      down.clear()
-      sync()
-    })
   }
+  function slide(e: PointerEvent) {
+    const code = pedalBoxes.find(
+      ([, r]) => e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom,
+    )?.[0]
+    if (code) fingers.set(e.pointerId, code)
+    refreshPedals()
+  }
+  const pedalPad = el('pedals')
+  pedalPad.addEventListener('pointerdown', (e) => {
+    if (!overlay.hidden || !atlas.hidden) return
+    const hit = (e.target as Element).closest('button')
+    if (!hit) return
+    pedalBoxes = pedalKeys.map(([id, code]) => [code, el(id).getBoundingClientRect()])
+    hit.setPointerCapture(e.pointerId)
+    fingers.set(e.pointerId, pedalKeys.find(([id]) => id === hit.id)![1])
+    slide(e)
+  })
+  pedalPad.addEventListener('pointermove', (e) => {
+    if (fingers.has(e.pointerId)) slide(e)
+  })
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    pedalPad.addEventListener(end, (e) => {
+      if (fingers.delete((e as PointerEvent).pointerId)) refreshPedals()
+    })
+  // If the browser loses a pointerup, no finger on the screen means nothing is held.
+  const lastFingerUp = (e: TouchEvent) => {
+    if (e.touches.length) return
+    releaseStrip()
+    if (fingers.size) {
+      fingers.clear()
+      refreshPedals()
+    }
+  }
+  document.addEventListener('touchend', lastFingerUp)
+  document.addEventListener('touchcancel', lastFingerUp)
   // Getting in or out swaps the layout; whatever a thumb was holding is let go.
   function releaseDriveTouch() {
     if (stickPointer >= 0) {
@@ -637,7 +665,10 @@ function init() {
       setStick(0, 0)
     }
     releaseStrip()
-    pedals.forEach((release) => release())
+    if (fingers.size) {
+      fingers.clear()
+      refreshPedals()
+    }
   }
   if (touch) {
     // A held thumb must never start a text selection or the long-press menu.

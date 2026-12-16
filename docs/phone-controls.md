@@ -39,6 +39,7 @@ None planned. The pocket-item HUD stays where it is. The new controls sit in the
 
 - **Phone only.** The camera changes, the held pedals and the "Ustaw na drodze" rule apply only when `pointer: coarse`. Desktop keeps the fixed distance, the instant swing back and the button at every standstill. To give the camera to desktop too, drop the `touch` checks around it in `src/main.ts`.
 - **Camera numbers.** Distance runs 7.6 m at a standstill (the old value) to 13.6 m at about 94 km/h. The aim point above the car rises with speed, by 2.4 m in landscape and 0.7 m in portrait, so the car sits lower and more road shows ahead; portrait gets less because the steering strip sits under the car. The swing back is 2.6 per second, plus up to 2.2 with full steering lock, and starts 1.6 s after the last swipe.
+- **Pedals follow the finger.** A thumb can roll from Gaz to Hamulec without lifting; a pedal is held by whichever finger is over it, a finger between two pedals keeps its last one, and the brake beats the gas. When the last finger leaves the screen, everything is let go.
 - **No selection.** On phones the touch layer, canvas and page have no text selection, no long-press menu and no tap highlight; inputs keep selection.
 - **Ustaw na drodze on phones** appears after the car has pushed against something for about a second (the `car.stuck()` state) and stays until the car moves. The design said "only when stuck"; before this the button showed at every standstill.
 - **Rotate hint** is stored under `starachowice:rotate-hint:<base>` and shows only in portrait.
