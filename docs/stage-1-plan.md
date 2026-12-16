@@ -42,6 +42,10 @@ Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning pan
 
 **Built (stage 1a).** The save lives in `src/save.ts`, under a key that includes the deploy base. `?cash=3000` sets the złoty for testing and is removed from the address; take it out before leaderboards exist. The Komis geometry is derived from the building's wall facing the nearest street (`src/komis.ts`), and its panel is `src/shop.ts`. Kup also selects the car, and Kup or Wybierz parks it in front of the Komis straight away, no reload; after a reload the chosen taxi waits at Wysockiego again (positions are not saved). Other players learn your car from `carModel` and `taxi` on the `pose` message; older clients ignore both, and a missing `carModel` means a sedan.
 
+### Phone controls (agreed 2026-12-16)
+
+One stick for walking and driving was "very annoying" on phones. In a car, steering moves to a strip on the left thumb and gas, brake and handbrake to buttons on the right. The camera zooms out with speed. Buttons carry words and show only when useful. See `docs/phone-controls.md`.
+
 ### Kamil's shop (after the car shop)
 
 - **Errand rides:** a passenger asks you to stop at Kamil's on Lelewela, buy something and deliver it. Bigger fare.
