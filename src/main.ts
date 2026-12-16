@@ -607,12 +607,14 @@ function init() {
     stripPointer = -1
     wheelSteer = 0
     wheel.style.transform = ''
+    strip.classList.remove('held')
   }
   strip.addEventListener('pointerdown', (e) => {
     if (!overlay.hidden || !atlas.hidden) return
     stripBox = strip.getBoundingClientRect()
     reach = (stripBox.width - wheel.offsetWidth) / 2
     stripPointer = e.pointerId
+    strip.classList.add('held')
     strip.setPointerCapture(e.pointerId)
     setStrip(e.clientX)
   })
