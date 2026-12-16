@@ -1,5 +1,5 @@
 import { defineConfig } from "vite";
 
 export default defineConfig({
-  base: "/starachowice-simulator/",
+  base: process.env.VITE_BASE || "/starachowice-simulator/",
 });

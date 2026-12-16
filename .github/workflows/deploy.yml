@@ -2,7 +2,7 @@ name: Deploy to GitHub Pages
 
 on:
   push:
-    branches: [main, v2]
+    branches: [main, v3]
   workflow_dispatch:
 
 permissions:
@@ -24,23 +24,23 @@ jobs:
           ref: main
           path: main
 
-      - name: Check if v2 branch exists
-        id: v2-check
+      - name: Check if v3 branch exists
+        id: v3-check
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          if gh api "repos/${{ github.repository }}/branches/v2" >/dev/null 2>&1; then
+          if gh api "repos/${{ github.repository }}/branches/v3" >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Check out v2
-        if: steps.v2-check.outputs.exists == 'true'
+      - name: Check out v3
+        if: steps.v3-check.outputs.exists == 'true'
         uses: actions/checkout@v4
         with:
-          ref: v2
-          path: v2
+          ref: v3
+          path: v3
 
       - uses: actions/setup-node@v4
         with:
@@ -48,7 +48,7 @@ jobs:
           cache: npm
           cache-dependency-path: |
             main/package-lock.json
-            v2/package-lock.json
+            v3/package-lock.json
 
       - name: Build main
         working-directory: main
@@ -56,11 +56,11 @@ jobs:
           npm ci
           npm run build
 
-      - name: Build v2
-        if: steps.v2-check.outputs.exists == 'true'
-        working-directory: v2
+      - name: Build v3
+        if: steps.v3-check.outputs.exists == 'true'
+        working-directory: v3
         env:
-          VITE_BASE: /starachowice-simulator/v2/
+          VITE_BASE: /starachowice-simulator/v3/
         run: |
           npm ci
           npm run build
@@ -69,9 +69,9 @@ jobs:
         run: |
           mkdir -p site
           cp -r main/dist/. site/
-          if [ -d v2/dist ]; then
-            mkdir -p site/v2
-            cp -r v2/dist/. site/v2/
+          if [ -d v3/dist ]; then
+            mkdir -p site/v3
+            cp -r v3/dist/. site/v3/
           fi
 
       - uses: actions/configure-pages@v5

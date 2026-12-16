@@ -1,0 +1,50 @@
+# Stage 1 plan: Taksówka w Starachowicach
+
+Agreed with the owner on 2026-12-16 after a kill / fix / pivot review. v2 (WebGPU graphics rebuild) is archived: it was slower than v1, lagged on phones and did not change how driving feels. Stage 1 builds on v1 on the `v3` branch, served at `/v3/`.
+
+## Decisions
+
+- **Purpose:** local pride and fun first. Money only if it takes off.
+- **Player:** Starachowice locals, on phones. Phone performance is a hard requirement.
+- **Tech:** stay on the browser, TypeScript and Three.js. The ceiling is the phone, not the stack.
+- **Look:** "faithful, not fancy". Real colours and shapes, like Lelewela. No expensive shading.
+- **Game:** a taxi job in the real town. Voiced residents ask to go to real places. Fares, tips, złoty, cars to buy.
+- **Competition:** asynchronous first (route leaderboards, "Taksówkarz tygodnia", ghost cars, "Pobij mnie" links). Live rivals come in stage 2.
+- **Driving feel:** the agent builds a `?tune` slider panel and 3 presets. The owner and friends tune it on phones. Agents never change driving numbers without the owner's approval.
+- **Cars:** a CC0 low-poly pack (Kenney or Quaternius), recoloured. A custom Maluch later, as an unlock.
+- **Multiplayer:** kept as it is. Reachable from a "Graj ze znajomymi" button. Security fixes and private rooms are parked.
+- **Measurement:** an anonymous, cookie-less counter on the Cloudflare relay.
+- **Budget:** no fixed cap. Every expensive step states its cost first. Spending grows only after a gate passes.
+
+## Step 0: taxi demo (now)
+
+A minimal demo for the owner to judge the direction. Not polished.
+
+- "JEDŹ" starts you in a taxi on Lelewela. The current menu stays underneath.
+- A resident waves you down and names a real place. 3–5 destinations, an arrow, a timer.
+- On arrival: fare plus a speed tip, a voiced thank-you, a złoty counter. Then the next passenger.
+- Out on purpose: new cars, tuning panel, shop, saving, leaderboards, analytics, phone optimisation. Driving stays as it is.
+
+**Gate:** the owner and 2–3 friends play on phones. "Do I want one more ride?" Yes → stage 1a. Lukewarm → try an equally small "Kurs dnia" demo (one route a day, town leaderboard). No → stop.
+
+## Stage 1a: friends test (after a yes)
+
+Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning panel and presets, a shop with 3 cars, saving, the analytics counter.
+
+**Gate:** 3 of 5 friends come back by themselves on 3+ different days within a week.
+
+## Stage 1b: local launch
+
+Leaderboards, ghosts, "Pobij mnie" links, the pre-launch list, then posts in 2–3 Starachowice Facebook groups.
+
+**Gate (2 weeks after posting):** 300+ players, 15%+ return on another day, median session 5+ minutes. Pass → stage 2 (live rivals, private rooms, Maluch, more jobs). Fail → stop, or move to a fictional town.
+
+## Pre-launch list (before any public post)
+
+- Kamil is based on a real person: ask him for permission. If he says no, rename him, move him off the exact address and tone down the lisp.
+- Re-voice the 9 characters with consenting locals (friends, family). Today's voices are clones of LibriVox readers.
+- Remove the 12 hot-linked radio streams.
+- Replace the Lelewela shop-sign photo (`src/lelewela-3a.webp`) with a drawn version.
+- Rename real brands (Żabka, Carrefour, Rossmann and others) to fictional ones. Streets, buildings and landmarks stay.
+- Add a credits screen (OSM, car pack, voices).
+- Decide on the public multiplayer room: anyone from the post can join, and the relay trusts client IDs.
