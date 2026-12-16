@@ -45,6 +45,7 @@ const canvas = el('game') as HTMLCanvasElement
 const overlay = el('overlay')
 const atlas = el('atlas')
 const keys = new Set<string>()
+const touch = matchMedia('(pointer: coarse)').matches
 const audio = gameAudio(el('audio'))
 const chatter = speech(audio, el('markers'))
 
@@ -249,12 +250,16 @@ function init() {
       close()
     }
   }
+  const phoneHelp =
+    'Drążek po lewej  —  chodzenie i hulajnoga\nPrzeciągnięcie palcem po ekranie  —  kamera\nSkok  —  skok\nWsiądź, Hulajnoga, Wejdź do Komisu, Rozmawiaj  —  przyciski pojawiają się, gdy jesteś przy celu\nMapa w rogu  —  mapa i szybka podróż\n\nW aucie drążek zmienia się w pasek: przesuń kciuk w bok, żeby skręcić, puść, żeby jechać prosto. Po prawej: Gaz, Hamulec (stojąc cofa) i Ręczny. Wysiądź jest u góry, z dala od pedałów. Gdy auto utknie, pojawia się „Ustaw na drodze”. Jeździ się wygodniej z telefonem obróconym poziomo.'
   function help() {
     audio.silence()
     dialog(
       district(position),
       'Sterowanie',
-      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nT  —  czat z innymi graczami\nTab  —  lista graczy (kto jest online)\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny, R  —  radio (kolejna stacja), a gdy auto utknie, R lub przycisk „Ustaw na drodze” stawia je na najbliższej drodze. Podczas wyścigu auta zostają na parkingu.',
+      touch
+        ? phoneHelp
+        : 'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nT  —  czat z innymi graczami\nTab  —  lista graczy (kto jest online)\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny, R  —  radio (kolejna stacja), a gdy auto utknie, R lub przycisk „Ustaw na drodze” stawia je na najbliższej drodze. Podczas wyścigu auta zostają na parkingu.',
     )
   }
   el('pause').onclick = pause
@@ -382,7 +387,12 @@ function init() {
     speed = 0
     audio.radio(true) // Inside the tap: phones only start media from a gesture.
     audio.ping(520)
-    notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica  •  R – radio', 2.6)
+    notify(
+      touch
+        ? 'Za kółkiem!  •  Pasek – kierownica'
+        : 'Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica  •  R – radio',
+      2.6,
+    )
   }
   function unstick() {
     if (!car.driving()) return
@@ -489,21 +499,27 @@ function init() {
   document.addEventListener('visibilitychange', () => {
     if (document.hidden && overlay.hidden && atlas.hidden) pause()
   })
+  let chase = 0
   let lookX = 0,
-    lookY = 0
+    lookY = 0,
+    lookedAt = -9
   canvas.onpointerdown = (e) => {
     dragging = true
     lookX = e.clientX
     lookY = e.clientY
     canvas.setPointerCapture(e.pointerId)
   }
-  canvas.onlostpointercapture = () => (dragging = false)
+  canvas.onlostpointercapture = () => {
+    dragging = false
+    lookedAt = elapsed
+  }
   canvas.onpointermove = (e) => {
     const dx = e.clientX - lookX,
       dy = e.clientY - lookY
     lookX = e.clientX
     lookY = e.clientY
     if (!dragging || !overlay.hidden) return
+    lookedAt = elapsed
     yaw -= dx * 0.0046
     pitch = T.MathUtils.clamp(pitch + dy * 0.003, -0.06, 1.04)
   }
@@ -511,17 +527,11 @@ function init() {
     knob = stick.querySelector('i')!
   let stickPointer = -1,
     stickX = 0,
-    stickY = 0,
-    analog: Point = [0, 0]
+    stickY = 0
   function setStick(dx: number, dy: number) {
     const max = 40,
       len = Math.hypot(dx, dy),
       clamped = Math.min(len, max)
-    // At the wheel the stick is analog: across steers, up and down are gas and brake.
-    // Steering eases in, so a small nudge holds a gentle curve and full lock needs the rim.
-    const across = (dx / len) * (clamped / max),
-      steer = Math.sign(across) * Math.max(0, (Math.abs(across) - 0.12) / 0.88) ** 2
-    analog = len < 10 ? [0, 0] : [steer, (-dy / len) * (clamped / max)]
     knob.setAttribute(
       'style',
       len ? `transform:translate(${(dx / len) * clamped}px,${(dy / len) * clamped}px)` : '',
@@ -558,13 +568,81 @@ function init() {
   stick.addEventListener('pointerup', releaseStick)
   stick.addEventListener('pointercancel', releaseStick)
   stick.addEventListener('lostpointercapture', releaseStick)
-  // In the car the jump button is the handbrake while held.
-  for (const end of ['pointerup', 'pointercancel', 'pointerleave'])
-    el('jumpBtn').addEventListener(end, () => keys.delete('Space'))
-  el('jumpBtn').addEventListener('pointerdown', () => {
+  // In the car the stick gives way to a steering strip and held pedals, each on its own pointer so
+  // both thumbs work at once. Steering eases in, so a small nudge holds a gentle curve and full lock
+  // needs the rim; the strip keeps that curve and gas stays full while held, like W.
+  const ease = (across: number) => Math.sign(across) * Math.max(0, (Math.abs(across) - 0.12) / 0.88) ** 2
+  const strip = el('strip'),
+    wheel = strip.querySelector('i')!
+  let stripPointer = -1,
+    wheelSteer = 0
+  function setStrip(clientX: number) {
+    const r = strip.getBoundingClientRect(),
+      reach = (r.width - wheel.offsetWidth) / 2,
+      across = T.MathUtils.clamp((clientX - r.left - r.width / 2) / reach, -1, 1)
+    wheelSteer = ease(across)
+    wheel.style.transform = `translateX(${across * reach}px)`
+  }
+  function releaseStrip() {
+    stripPointer = -1
+    wheelSteer = 0
+    wheel.style.transform = ''
+  }
+  strip.addEventListener('pointerdown', (e) => {
     if (!overlay.hidden || !atlas.hidden) return
-    if (car.driving()) keys.add('Space')
-    else if (height === 0) {
+    stripPointer = e.pointerId
+    strip.setPointerCapture(e.pointerId)
+    setStrip(e.clientX)
+  })
+  strip.addEventListener('pointermove', (e) => {
+    if (e.pointerId === stripPointer) setStrip(e.clientX)
+  })
+  for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
+    strip.addEventListener(end, (e) => {
+      if ((e as PointerEvent).pointerId === stripPointer) releaseStrip()
+    })
+  const pedals: (() => void)[] = []
+  for (const [id, code] of [
+    ['gasBtn', 'KeyW'],
+    ['brakeBtn', 'KeyS'],
+    ['handBtn', 'Space'],
+  ] as const) {
+    const pedal = el(id),
+      down = new Set<number>()
+    const sync = () => {
+      pedal.classList.toggle('on', down.size > 0)
+      if (down.size) keys.add(code)
+      else keys.delete(code)
+    }
+    pedal.addEventListener('pointerdown', (e) => {
+      if (!overlay.hidden || !atlas.hidden) return
+      pedal.setPointerCapture(e.pointerId)
+      down.add(e.pointerId)
+      sync()
+    })
+    for (const end of ['pointerup', 'pointercancel', 'lostpointercapture'])
+      pedal.addEventListener(end, (e) => {
+        if (down.delete((e as PointerEvent).pointerId)) sync()
+      })
+    pedals.push(() => {
+      if (!down.size) return
+      down.clear()
+      sync()
+    })
+  }
+  // Getting in or out swaps the layout; whatever a thumb was holding is let go.
+  function releaseDriveTouch() {
+    if (stickPointer >= 0) {
+      stickPointer = -1
+      setStick(0, 0)
+    }
+    releaseStrip()
+    pedals.forEach((release) => release())
+  }
+  el('touch').addEventListener('contextmenu', (e) => e.preventDefault())
+  el('jumpBtn').addEventListener('pointerdown', () => {
+    if (!overlay.hidden || !atlas.hidden || car.driving()) return
+    if (height === 0) {
       vY = 5.6
       audio.ping(350)
     }
@@ -603,14 +681,18 @@ function init() {
       if (thrown.rest && Math.abs(ride.rotation.z) < 0.01) thrown = undefined
     }
     if (car.driving()) {
-      const [steer, gas] = stickPointer >= 0 ? analog : [x, z]
-      const travelled = car.drive(dt, gas, steer, keys.has('Space'), kick)
+      const steer = stripPointer >= 0 ? wheelSteer : x
+      const travelled = car.drive(dt, z, steer, keys.has('Space'), kick)
       position = car.at()
       floor = car.floor()
       speed = car.speed()
       facing = car.yaw()
-      // Chase cam: swing back behind the car unless the player is looking around.
-      if (!dragging) yaw += Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw)) * Math.min(1, dt * 2.6)
+      // Chase cam: swing back behind the car unless the player is looking around. On a phone it swings
+      // faster in turns and waits about 2 s after the last swipe before it comes back.
+      const lag = touch ? T.MathUtils.clamp((elapsed - lookedAt - 1.6) / 0.8, 0, 1) : 1
+      const swing = touch ? 2.6 + 2.2 * Math.abs(steer) : 2.6
+      if (!dragging)
+        yaw += Math.atan2(Math.sin(facing - yaw), Math.cos(facing - yaw)) * Math.min(1, dt * swing * lag)
       metres += travelled
       energy = Math.min(1, energy + dt * 0.175)
       exhausted = energy < 0.32 && exhausted
@@ -687,7 +769,11 @@ function init() {
     }
     sun.target.position.set(x, floor, z)
     sun.position.copy(sun.target.position).addScaledVector(sunlight, 64)
-    const radius = car.driving() ? 7.6 : riding ? 5.6 : 4.52
+    // On a phone the chase camera sits close at a standstill and backs away smoothly with speed.
+    chase = car.driving()
+      ? T.MathUtils.damp(chase, T.MathUtils.clamp(Math.abs(speed) / 26, 0, 1), 2.4, frameDt)
+      : 0
+    const radius = car.driving() ? (touch ? 6 + 4.6 * chase : 7.6) : riding ? 5.6 : 4.52
     const lift = car.driving() ? 1.95 : 1.36
     let length = radius * Math.cos(pitch)
     for (let d = 0.35; d < length; d += 0.2) {
@@ -765,6 +851,23 @@ function init() {
     m.style.left = (1 + v.x) * 50 + '%'
     m.style.top = `calc(${(1 - v.y) * 50}% + ${Math.sin(elapsed * 2.4) * 3}px)`
   }
+  let wasDriving = false,
+    stuckShown = false
+  function rotateHint() {
+    if (!touch || !matchMedia('(orientation: portrait)').matches) return
+    const key = `starachowice:rotate-hint:${import.meta.env.BASE_URL}`
+    try {
+      if (localStorage.getItem(key)) return
+      localStorage.setItem(key, '1')
+    } catch {
+      return
+    }
+    const hint = document.createElement('div')
+    hint.className = 'toast long'
+    hint.textContent = 'Obróć telefon poziomo, jeździ się wygodniej'
+    el('toasts').append(hint)
+    setTimeout(() => hint.remove(), 6000)
+  }
   let lastMap = -1,
     lastQuarter = -1
   let previousDistrict = ''
@@ -783,7 +886,11 @@ function init() {
         el('quest').querySelector('h2')!.textContent = nearLake
           ? 'Wyścig z panią Krysią'
           : 'Trasa nad Lubiankę'
-        el('objective').textContent = nearLake ? 'Porozmawiaj z panią Krysią' : 'M — mapa i szybka podróż'
+        el('objective').textContent = nearLake
+          ? 'Porozmawiaj z panią Krysią'
+          : touch
+            ? 'Mapa i szybka podróż'
+            : 'M — mapa i szybka podróż'
       }
     }
     if (elapsed - lastMap > 0.05) {
@@ -812,6 +919,12 @@ function init() {
     else if (shopDoor) notice.innerHTML = '<kbd>E</kbd> Wejdź • Komis'
     else if (!notice.hidden) notice.textContent = warning
     const driving = car.driving()
+    if (driving !== wasDriving) {
+      wasDriving = driving
+      document.body.classList.toggle('in-car', driving)
+      releaseDriveTouch()
+      if (driving) rotateHint()
+    }
     el('speed').hidden = !riding && !driving
     el('speed').querySelector('div')!.textContent = driving ? audio.station() : 'Kukiryniarz'
     if (riding || driving)
@@ -827,7 +940,24 @@ function init() {
             : 'Hulajnoga'
     el('shift').parentElement!.hidden = driving
     el('radioKey').hidden = el('radioBtn').hidden = !driving
-    el('unstick').hidden = !driving || Math.abs(speed) > 2
+    // Phone buttons carry words and show only when they can do something: jumping is for walking and the
+    // scooter, talking needs a resident in reach, and the ride button names what it will do.
+    el('jumpBtn').hidden = driving
+    el('talkBtn').hidden = i < 0
+    const ride = driving
+      ? 'Wysiądź'
+      : riding
+        ? 'Zsiądź'
+        : spot
+          ? 'Wsiądź'
+          : shopDoor
+            ? 'Wejdź do Komisu'
+            : 'Hulajnoga'
+    if (el('rideBtn').textContent !== ride) el('rideBtn').textContent = ride
+    // On a phone the button waits until the car has really jammed and stays until it moves again.
+    if (car.stuck()) stuckShown = true
+    if (!driving || Math.abs(speed) > 2) stuckShown = false
+    el('unstick').hidden = touch ? !stuckShown : !driving || Math.abs(speed) > 2
     el('space').textContent = driving ? 'Ręczny' : 'Skok'
   }
   let last = performance.now()

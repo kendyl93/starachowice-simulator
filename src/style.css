@@ -548,21 +548,66 @@ kbd {
   #brand {
     bottom: calc(var(--pad) + 215px);
   }
+  #notice kbd,
+  #radar span,
+  #return kbd {
+    display: none;
+  }
+  /* On the scooter the speed sits left of the buttons instead of under them. */
+  body #speed {
+    right: calc(var(--pad) + 134px);
+    bottom: var(--pad);
+  }
+  body #speed div {
+    max-width: 118px;
+    overflow: hidden;
+    font-size: 16px;
+    letter-spacing: 0;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  /* The hint sits mid-screen, clear of the stick, the radar and the buttons. */
+  #notice {
+    top: 32%;
+    bottom: auto;
+    width: max-content;
+    max-width: 92vw;
+    white-space: normal;
+    text-align: center;
+  }
 }
-#stick {
+#stick,
+#strip {
   position: absolute;
   left: var(--pad);
   bottom: calc(var(--pad) + clamp(140px, 14vw, 225px) + 14px);
-  width: 112px;
-  height: 112px;
-  border-radius: 50%;
   background: #10100ea8;
   border: 1px solid #100e09;
   box-shadow: inset 0 0 0 2px #f6eaca55;
   touch-action: none;
   pointer-events: auto;
 }
-#stick i {
+#stick {
+  width: 112px;
+  height: 112px;
+  border-radius: 50%;
+}
+#strip {
+  display: none;
+  width: 210px;
+  height: 76px;
+  border-radius: 38px;
+}
+#strip::before {
+  content: '';
+  position: absolute;
+  inset: 22px 0;
+  margin: auto;
+  width: 2px;
+  background: #f6eaca55;
+}
+#stick i,
+#strip i {
   position: absolute;
   inset: 0;
   margin: auto;
@@ -581,18 +626,81 @@ kbd {
   align-items: flex-end;
   gap: 10px;
 }
-#pad button {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
+#pad button,
+#pedals button {
   background: #10100ea8;
   border: 1px solid #100e09;
   box-shadow: inset 0 0 0 2px #f6eaca55;
   font:
-    800 16px Teko,
+    800 22px Teko,
     sans-serif;
   touch-action: none;
   pointer-events: auto;
+  -webkit-touch-callout: none;
+}
+#pad button {
+  min-width: 60px;
+  height: 52px;
+  padding: 0 20px;
+  border-radius: 26px;
+}
+#pedals {
+  position: absolute;
+  right: var(--pad);
+  bottom: var(--pad);
+  display: none;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 10px;
+}
+#pedals button {
+  border-radius: 50%;
+  font-size: 24px;
+}
+#gasBtn {
+  width: 92px;
+  height: 92px;
+  font-size: 30px !important;
+}
+#brakeBtn {
+  width: 76px;
+  height: 76px;
+  font-size: 18px !important;
+}
+#handBtn {
+  width: 60px;
+  height: 60px;
+  font-size: 17px !important;
+}
+#pedals button.on {
+  background: var(--gold);
+  color: #12110e;
+}
+@media (pointer: coarse) {
+  body.in-car #stick {
+    display: none;
+  }
+  body.in-car #strip {
+    display: block;
+  }
+  body.in-car #pedals {
+    display: flex;
+  }
+  /* Wysiądź and Radio go under the menu buttons, far from the pedals. */
+  body.in-car #pad {
+    bottom: auto;
+    top: calc(var(--pad) + clamp(93px, 9vw, 143px) + 38px);
+  }
+  body.in-car #pad button {
+    height: 44px;
+  }
+  body.in-car #speed {
+    right: calc(var(--pad) + 108px);
+    bottom: var(--pad);
+  }
+  body.in-car #brand {
+    bottom: calc(var(--pad) + 270px);
+  }
 }
 @media (max-width: 700px) {
   #stick {
@@ -600,13 +708,75 @@ kbd {
     width: 92px;
     height: 92px;
   }
-  #stick i {
+  #strip {
+    bottom: calc(var(--pad) + 128px);
+    width: 196px;
+  }
+  #stick i,
+  #strip i {
     width: 38px;
     height: 38px;
   }
   #pad button {
-    width: 52px;
-    height: 52px;
+    height: 48px;
+    font-size: 20px;
+  }
+  #gasBtn {
+    width: 88px;
+    height: 88px;
+  }
+  #brakeBtn {
+    width: 72px;
+    height: 72px;
+  }
+  #handBtn {
+    width: 56px;
+    height: 56px;
+  }
+}
+@media (pointer: coarse) and (max-height: 520px) {
+  #pad button {
+    height: 44px;
+  }
+  #pedals {
+    bottom: 8px;
+    gap: 6px;
+  }
+  #gasBtn {
+    width: 64px;
+    height: 64px;
+    font-size: 24px !important;
+  }
+  #brakeBtn {
+    width: 56px;
+    height: 56px;
+    font-size: 15px !important;
+  }
+  #handBtn {
+    width: 40px;
+    height: 40px;
+    font-size: 12px !important;
+  }
+  #strip {
+    height: 60px;
+    border-radius: 30px;
+  }
+  #strip i {
+    width: 40px;
+    height: 40px;
+  }
+  body.in-car #pad {
+    flex-direction: row-reverse;
+  }
+  body.in-car #pad button {
+    height: 38px;
+  }
+  body.in-car #speed {
+    right: calc(var(--pad) + 84px);
+    bottom: 14px;
+  }
+  body.in-car #brand {
+    display: none;
   }
 }
 @media (max-width: 1180px) {
@@ -870,6 +1040,13 @@ nav #online::before {
   border-left: 4px solid var(--gold);
   text-shadow: 1px 2px #000;
   animation: toast 3.6s ease forwards;
+}
+.toast.long {
+  width: max-content;
+  max-width: min(88vw, 360px);
+  white-space: normal;
+  text-align: center;
+  animation-duration: 6s;
 }
 @keyframes toast {
   0% {
