@@ -15,7 +15,8 @@ import {
   type Point,
 } from './geo'
 import { handling } from './handling'
-import { carKinds, fleet, sedan, type Model, type Pose } from './traffic'
+import { models, type Model } from './carModels'
+import { carKinds, fleet, type Pose } from './traffic'
 
 // Parked cars register here while the world is built; the player can drive any of them.
 type Spot = { p: Point; yaw: number; floor: number; color: number; model: Model; shape: Path; moved: boolean }
@@ -23,8 +24,9 @@ const lot: Spot[] = []
 const HALF_W = 0.92,
   HALF_L = 2.12
 export const TAXI = 0xf2b705
-function roofSign(g: T.Object3D) {
-  box(g, 0xfff3d6, 0, 1.64, 0.12, 0.62, 0.15, 0.26)
+// The TAXI sign sits on the roof of a car whose roof is `roof` metres high.
+function roofSign(g: T.Object3D, roof: number) {
+  box(g, 0xfff3d6, 0, roof + 0.075, 0.12, 0.62, 0.15, 0.26)
   for (const [side, yaw] of [
     [1, 0],
     [-1, Math.PI],
@@ -32,11 +34,11 @@ function roofSign(g: T.Object3D) {
     const label = new T.Group()
     label.position.set(0, 0, 0.12 + side * 0.135)
     label.rotation.y = yaw
-    sign(label, 'TAXI', '#fff3d6', '#16130e', 0.58, 0.12, 1.64, 0)
+    sign(label, 'TAXI', '#fff3d6', '#16130e', 0.58, 0.12, roof + 0.075, 0)
     g.add(label)
   }
 }
-export function parkCar(p: Point, yaw: number, color: number, model: Model = sedan) {
+export function parkCar(p: Point, yaw: number, color: number, model: Model = models.sedan) {
   lot.push({ p, yaw, floor: elevation(p), color, model, shape: block(p, 1.84, 4.24, yaw), moved: false })
 }
 
@@ -133,49 +135,42 @@ export function fly(f: Fling, p: Point, dt: number): Point {
   return p
 }
 
-// The model's wheel cylinders move onto steer and spin pivots; a pale bar shows them turning.
+// A car for the player to drive: its own body paint, shared geometry, and a steer and a spin pivot
+// on each wheel. A pale bar on the outside of each wheel shows it turning.
+const trimMaterial = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.94 })
 function rig(scene: T.Scene, model: Model, color: number) {
   const g = new T.Group()
-  model(g, color)
-  const wheels = new Map<
-    string,
-    { steer: T.Group; spin: T.Group; front: boolean; side: number; outer: number }
-  >()
-  for (const m of [...g.children]) {
-    if (!(m instanceof T.Mesh) || !(m.geometry instanceof T.CylinderGeometry) || m.position.y > 0.6) continue
-    const key = `${Math.sign(m.position.x)},${Math.sign(m.position.z)}`
-    if (!wheels.has(key)) {
-      const steer = new T.Group()
-      steer.position.copy(m.position)
-      steer.add(new T.Group())
-      g.add(steer)
-      wheels.set(key, {
-        steer,
-        spin: steer.children[0] as T.Group,
-        front: m.position.z < 0,
-        side: Math.sign(m.position.x),
-        outer: 0,
-      })
-    }
-    const w = wheels.get(key)!
-    m.position.sub(w.steer.position)
-    w.outer = Math.max(w.outer, Math.abs(m.position.x) + m.scale.y / 2)
-    w.spin.add(m)
+  const paint = new T.MeshStandardMaterial({ color, vertexColors: true, flatShading: true, roughness: 0.6 })
+  for (const m of [new T.Mesh(model.paint, paint), new T.Mesh(model.trim, trimMaterial)]) {
+    m.castShadow = m.receiveShadow = true
+    g.add(m)
   }
-  for (const w of wheels.values())
+  for (const geo of Object.values(model.wheel)) geo.computeBoundingBox()
+  const wheels = model.wheels.map((w) => {
+    const steer = new T.Group(),
+      spin = new T.Group()
+    steer.position.set(w.x, w.y, w.z)
+    steer.add(spin)
+    const tyre = new T.Mesh(model.wheel[w.side], trimMaterial)
+    tyre.castShadow = tyre.receiveShadow = true
+    spin.add(tyre)
+    const outer = w.side * (w.side > 0 ? tyre.geometry.boundingBox!.max.x : -tyre.geometry.boundingBox!.min.x)
     for (const [h, d] of [
       [0.46, 0.07],
       [0.07, 0.46],
     ])
-      box(w.spin, 0xb9b3a5, w.side * (w.outer + 0.004), 0, 0, 0.01, h, d)
+      box(spin, 0xb9b3a5, outer + w.side * 0.004, 0, 0, 0.01, h, d)
+    g.add(steer)
+    return { steer, spin, front: w.front, side: w.side }
+  })
   scene.add(g)
-  return { g, wheels: [...wheels.values()] }
+  return { g, wheels, paint }
 }
 
 // A car somebody else is driving: the parked sedan's body and wheels, placed from what that
 // player sends. Wheels roll with the speed and turn with the steering.
 export function remoteCar(scene: T.Scene, color: number) {
-  const body = rig(scene, sedan, color)
+  const body = rig(scene, models.sedan, color)
   return {
     place(p: Point, yaw: number, floor: number, speed: number, steer: number, dt: number) {
       settle(body.g, p, yaw, floor)
@@ -184,8 +179,11 @@ export function remoteCar(scene: T.Scene, color: number) {
         w.spin.rotation.x -= (speed * dt) / 0.35
       }
     },
-    // Paint boxes and wheels are shared primitives, so there is nothing to free.
-    remove: () => scene.remove(body.g),
+    // The geometry is shared; only the paint material belongs to this car.
+    remove() {
+      scene.remove(body.g)
+      body.paint.dispose()
+    },
   }
 }
 // Steering angle that turns a car doing `speed` at `yawRate`, within the lock the player's car has.
@@ -232,7 +230,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   const cab = lot.find((s) => s.color === TAXI),
     cabSign = new T.Group()
   if (cab) {
-    roofSign(cabSign)
+    roofSign(cabSign, cab.model.roof)
     scene.add(cabSign)
     settle(cabSign, cab.p, cab.yaw, cab.floor)
   }
@@ -276,7 +274,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
     body = rig(scene, s.model, s.color)
     if (s.color === TAXI) {
-      roofSign(body.g)
+      roofSign(body.g, s.model.roof)
       cabSign.visible = false
     }
     const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
@@ -311,6 +309,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     }
     moved.push(spot)
     scene.remove(body!.g)
+    body!.paint.dispose()
     spot = body = undefined
     c.speed = 0
     audio.car(0, 0, 0)
