@@ -374,9 +374,8 @@ function init() {
       audio.radio(false)
       return audio.ping(410)
     }
-    if (atKomis()) return openShop()
     const spot = enterable()
-    if (!spot) return toggleRide()
+    if (!spot) return atKomis() ? openShop() : toggleRide()
     car.enter(spot)
     position = car.at()
     floor = car.floor()
