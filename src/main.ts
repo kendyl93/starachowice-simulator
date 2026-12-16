@@ -236,7 +236,6 @@ function init() {
     el('shift').textContent = 'Sprint'
     el('status').textContent = 'Misja poboczna'
     el('objective').textContent = 'Porozmawiaj z panią Krysią'
-    el('quest').hidden = false
     markers[0].className = 'marker'
     markers[0].querySelector('span')!.textContent = '!'
   }
@@ -771,6 +770,10 @@ function init() {
   let previousDistrict = ''
   function hud() {
     const area = district(position)
+    // The panel only shows the Krysia race: offered at the lake, running, or just finished.
+    const finished = stage === done && elapsed - finishTime <= 6
+    el('quest').hidden =
+      cab.active() || !(racing() || finished || (stage === ready && area === 'Zalew Lubianka'))
     if (previousDistrict !== area) {
       document.querySelector('h1')!.textContent = area
       previousDistrict = area
@@ -826,7 +829,6 @@ function init() {
     el('radioKey').hidden = el('radioBtn').hidden = !driving
     el('unstick').hidden = !driving || Math.abs(speed) > 2
     el('space').textContent = driving ? 'Ręczny' : 'Skok'
-    if (stage === done && elapsed - finishTime > 6) el('quest').hidden = true
   }
   let last = performance.now()
   function frame(now: number) {

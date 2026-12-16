@@ -196,7 +196,6 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
 
   function start(p: Point) {
     on = true
-    el('quest').hidden = true
     el('taxi').hidden = false
     el('taxi-nav').hidden = false
     next(p)
@@ -208,7 +207,6 @@ export function taxi(scene: T.Scene, chatter: ReturnType<typeof speech>) {
     zone.visible = mark.hidden = true
     chatter.hush()
     for (const id of ['taxi', 'taxi-nav', 'taxi-result']) el(id).hidden = true
-    el('quest').hidden = false
   }
 
   function update(c: Ctx, dt: number) {
