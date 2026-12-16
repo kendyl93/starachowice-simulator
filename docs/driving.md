@@ -14,7 +14,7 @@ The SUV taxi bought at the Komis has no tuned numbers yet. Its `carKinds` entry 
 
 ## Tuning panel
 
-Open the game with `?tune` at the end of the address. The panel code is a separate chunk loaded only then, so the normal game pays nothing. The panel tunes the shared values in `handling`; each car's own values multiply them, so it applies to the SUV and every other car you are driving. A, B and C are blind-test presets (grippy, drifty, heavy) and never apply unless chosen. Presets are data in `src/tuning.ts`.
+Open the game with `?tune` at the end of the address. The panel code is a separate chunk loaded only then, so the normal game pays nothing. It has two kinds of slider. The "Auto" ones change one car's own `carKinds` values (pick the car with the buttons; opening the panel while driving starts on that car) and apply at once, even mid-drive. The rest change the shared values in `handling`, which multiply every car's own values. Reset puts both back. "Kopiuj ustawienia" copies both, including all five cars' values, so the owner can send them for `carKinds`. A, B and C are blind-test presets (grippy, drifty, heavy) and never apply unless chosen. Presets are data in `src/tuning.ts`.
 
 ## Wedged car
 

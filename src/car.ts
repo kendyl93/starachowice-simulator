@@ -303,13 +303,11 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     gear: 1,
     rpm: 0,
     shift: 0,
-    top: carKinds[0].top,
-    pull: carKinds[0].pull,
-    lock: carKinds[0].lock,
-    grip: carKinds[0].grip,
     jam: 0,
   }
   const moved: Spot[] = []
+  // The driven car's values are read from its kind every frame, so ?tune can change them while driving.
+  let kind = carKinds[0]
 
   // The nearest parked car within a step or two of the player.
   function near(p: Point, floor: number) {
@@ -330,10 +328,9 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     if (moved.includes(s)) moved.splice(moved.indexOf(s), 1)
     body = rig(scene, s.model, s.color)
     if (s.color === TAXI) body.g.add(taxiSign(s.model.roof))
-    const kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
+    kind = carKinds.find((k) => k.model === s.model) ?? carKinds[0]
     Object.assign(c, { x: s.p[0], z: s.p[1], yaw: s.yaw, course: s.yaw, speed: 0, steer: 0, floor: s.floor })
     Object.assign(c, { pitch: 0, roll: 0, gear: 1, rpm: 850, jam: 0 })
-    Object.assign(c, { top: kind.top, pull: kind.pull, lock: kind.lock, grip: kind.grip })
     drive(0, 0, 0, false)
   }
   // Park where we stand and return a free spot beside the car, driver's side first.
@@ -439,8 +436,8 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
   ) {
     if (!spot || !body) return 0
     const h = handling,
-      top = c.top * h.topSpeed,
-      pull = c.pull * h.pull
+      top = kind.top * h.topSpeed,
+      pull = kind.pull * h.pull
     const v = c.speed
     let a = 0
     if (throttle && Math.sign(throttle) !== Math.sign(v) && Math.abs(v) > 0.3) a = h.brake * throttle
@@ -449,14 +446,14 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     c.speed += a * dt
     const drag = h.coastDrag + h.airDrag * v * v + (handbrake ? h.handbrake : 0)
     c.speed = Math.sign(c.speed) * Math.max(0, Math.abs(c.speed) - drag * dt)
-    const lock = (c.lock * h.lock) / (1 + (v * v) / h.steerFade)
+    const lock = (kind.lock * h.lock) / (1 + (v * v) / h.steerFade)
     c.steer += T.MathUtils.clamp(-steer * lock - c.steer, -h.steerRate * dt, h.steerRate * dt)
     const turn = (c.speed * Math.tan(c.steer)) / WHEELBASE
     const from = c.yaw
     c.yaw = wrap(c.yaw + turn * dt)
     const grip =
       (handbrake ? h.gripHandbrake : h.gripStanding - h.gripLoss * Math.min(1, Math.abs(v) / top)) *
-      (c.grip * h.grip)
+      (kind.grip * h.grip)
     const slip = wrap(c.yaw - c.course)
     c.course = wrap(c.course + slip * Math.min(1, dt * grip))
     c.speed *= 1 - Math.min(1, Math.abs(slip) * dt * h.slideScrub)
@@ -538,6 +535,7 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     cab: () => (cab && cab !== spot ? cab.p : null),
     setCab,
     model: () => spot?.model,
+    kind: () => (spot ? carKinds.indexOf(kind) : -1),
     inCab: () => !!cab && cab === spot,
     enter,
     exit,

@@ -1,4 +1,6 @@
+import { modelName } from './carModels'
 import { defaults, handling, type Handling } from './handling'
+import { carKinds } from './traffic'
 
 type Knob = { key: keyof Handling; label: string; hint: string; min: number; max: number; step: number }
 
@@ -104,6 +106,51 @@ const groups: { title: string; knobs: Knob[] }[] = [
   },
 ]
 
+type CarKey = 'top' | 'pull' | 'lock' | 'grip'
+// One car's own numbers; the shared sliders below multiply them.
+const carKnobs: { key: CarKey; label: string; hint: string; min: number; max: number; step: number }[] = [
+  {
+    key: 'lock',
+    label: 'Skręt kół auta',
+    hint: 'więcej = łatwiej skręca, × suwak kąta niżej',
+    min: 0.2,
+    max: 1.4,
+    step: 0.01,
+  },
+  {
+    key: 'top',
+    label: 'Prędkość maksymalna auta',
+    hint: 'm/s, × suwak prędkości niżej',
+    min: 12,
+    max: 60,
+    step: 0.5,
+  },
+  {
+    key: 'pull',
+    label: 'Przyspieszenie auta',
+    hint: 'm/s², × suwak przyspieszenia niżej',
+    min: 2,
+    max: 14,
+    step: 0.1,
+  },
+  {
+    key: 'grip',
+    label: 'Przyczepność auta',
+    hint: '× suwak przyczepności niżej',
+    min: 0.4,
+    max: 2,
+    step: 0.01,
+  },
+]
+const carNames: Record<string, string> = {
+  sedan: 'Sedan',
+  pickup: 'Pickup',
+  hatch: 'Miejski',
+  coupe: 'Sportowy',
+  suv: 'SUV',
+}
+const carName = (i: number) => carNames[modelName(carKinds[i].model) ?? ''] ?? `Auto ${i + 1}`
+
 const presets: Record<string, Partial<Handling>> = {
   A: {
     grip: 1.5,
@@ -164,6 +211,8 @@ const css = `
 #tune .bar button { flex: 1; min-height: 40px; border-radius: 8px; border: 1px solid #f6eaca66; background: #2a2820; color: inherit; font: inherit; touch-action: manipulation; }
 #tune .bar button[aria-pressed=true] { background: #f2b705; color: #16130e; border-color: #f2b705; }
 #tune .bar.presets button { font-size: 20px; font-weight: 800; }
+#tune .bar.cars { flex-wrap: wrap; }
+#tune .bar.cars button { flex: 1 1 30%; min-height: 36px; }
 #tune textarea { width: 100%; height: 120px; margin-top: 8px; box-sizing: border-box; background: #000; color: #f6eaca; border: 1px solid #f6eaca66; font: 12px/1.3 ui-monospace, monospace; }
 #tune .note { margin-top: 6px; font-weight: 400; font-size: 12px; opacity: 0.8; }
 `
@@ -171,7 +220,8 @@ const css = `
 const snapshot = () => ({ ...handling })
 const round = (key: keyof Handling, value: number) => Number(value.toFixed(key === 'airDrag' ? 4 : 3))
 
-export function tuning() {
+export function tuning(driven: () => number = () => -1) {
+  const original = carKinds.map(({ top, pull, lock, grip }) => ({ top, pull, lock, grip }))
   const style = document.createElement('style')
   style.textContent = css
   const toggle = document.createElement('button')
@@ -194,7 +244,16 @@ export function tuning() {
   box.readOnly = true
   box.hidden = true
 
+  let car = 0
+  const carSliders = new Map<CarKey, { input: HTMLInputElement; out: HTMLOutputElement }>()
+  const carButtons: HTMLButtonElement[] = []
+
   function show() {
+    for (const [key, { input, out }] of carSliders) {
+      input.value = String(carKinds[car][key])
+      out.textContent = String(Number(carKinds[car][key].toFixed(3)))
+    }
+    carButtons.forEach((b, i) => b.setAttribute('aria-pressed', String(i === car)))
     for (const [key, { input, out }] of sliders) {
       input.value = String(handling[key])
       out.textContent = String(round(key, handling[key]))
@@ -205,6 +264,7 @@ export function tuning() {
     active = name
     Object.assign(handling, defaults, presets[name] ?? {})
     box.hidden = true
+    carKinds.forEach((k, i) => Object.assign(k, original[i]))
     note.textContent = name === 'default' ? 'Ustawienia domyślne.' : `Ustawienie ${name}.`
     show()
   }
@@ -220,6 +280,47 @@ export function tuning() {
     presetBar.append(b)
   }
   panel.append(presetBar)
+
+  const carTitle = document.createElement('h3')
+  carTitle.textContent = 'Auto: wybierz, które stroisz'
+  const carBar = document.createElement('div')
+  carBar.className = 'bar cars'
+  carKinds.forEach((_, i) => {
+    const b = document.createElement('button')
+    b.textContent = carName(i)
+    b.setAttribute('aria-pressed', 'false')
+    b.onclick = () => {
+      car = i
+      show()
+    }
+    carButtons.push(b)
+    carBar.append(b)
+  })
+  panel.append(carTitle, carBar)
+  for (const k of carKnobs) {
+    const row = document.createElement('div')
+    row.className = 'row'
+    const label = document.createElement('label')
+    label.textContent = k.label
+    const out = document.createElement('output')
+    const hint = document.createElement('small')
+    hint.textContent = k.hint
+    const input = document.createElement('input')
+    input.type = 'range'
+    input.min = String(k.min)
+    input.max = String(k.max)
+    input.step = String(k.step)
+    input.setAttribute('aria-label', k.label)
+    input.oninput = () => {
+      carKinds[car][k.key] = Number(input.value)
+      active = 'custom'
+      show()
+    }
+    input.onchange = () => input.blur()
+    row.append(label, out, hint, input)
+    panel.append(row)
+    carSliders.set(k.key, { input, out })
+  }
 
   for (const { title, knobs } of groups) {
     const h = document.createElement('h3')
@@ -259,6 +360,17 @@ export function tuning() {
         handling: Object.fromEntries(
           Object.entries(snapshot()).map(([k, v]) => [k, round(k as keyof Handling, v)]),
         ),
+        cars: Object.fromEntries(
+          carKinds.map(({ top, pull, lock, grip }, i) => [
+            carName(i),
+            {
+              top: Number(top.toFixed(3)),
+              pull: Number(pull.toFixed(3)),
+              lock: Number(lock.toFixed(3)),
+              grip: Number(grip.toFixed(3)),
+            },
+          ]),
+        ),
       },
       null,
       2,
@@ -292,11 +404,17 @@ export function tuning() {
 
   toggle.onclick = () => {
     panel.hidden = !panel.hidden
+    // Opening it while driving starts on that car.
+    if (!panel.hidden && driven() >= 0) {
+      car = driven()
+      show()
+    }
     toggle.setAttribute('aria-expanded', String(!panel.hidden))
     toggle.blur()
   }
   document.head.append(style)
   document.body.append(toggle, panel)
   load('default')
-  note.textContent = 'A, B, C to gotowe ustawienia. Suwaki działają na żywo, jedź i zmieniaj.'
+  note.textContent =
+    'A, B, C to gotowe ustawienia. Suwaki działają na żywo, jedź i zmieniaj. Suwaki auta zmieniają tylko wybrane auto.'
 }
