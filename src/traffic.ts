@@ -320,7 +320,7 @@ export function traffic(scene: T.Scene) {
           return true
     return false
   }
-  movers.push((p) => cars.some((c) => !c.inside && hit(c, p, 0.3)))
+  movers.push((p, _thrown, margin) => cars.some((c) => !c.inside && hit(c, p, 0.3 * margin)))
 
   // Right-hand traffic: lane points sit right of the travel direction, mitred
   // at bends. Sharp corners and dead ends swing round through three points instead.

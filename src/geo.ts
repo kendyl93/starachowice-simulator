@@ -154,12 +154,12 @@ export function boundary([x, z]: Point) {
 export const seats: { p: Point; yaw: number }[] = []
 // Moving obstacles such as traffic register a hit test here. `thrown` is true for the
 // player's car and things it knocks, which pass through walkers.
-export const movers: ((p: Point, thrown: boolean) => boolean)[] = []
-export function canMove(p: Point, previous?: number, thrown = false) {
+export const movers: ((p: Point, thrown: boolean, margin: number) => boolean)[] = []
+export function canMove(p: Point, previous?: number, thrown = false, margin = 1) {
   return (
     !boundary(p) &&
-    !solid(p) &&
-    !movers.some((hit) => hit(p, thrown)) &&
+    !solid(p, 0.32 * margin) &&
+    !movers.some((hit) => hit(p, thrown, margin)) &&
     !inWater(p) &&
     (previous === undefined || Math.abs(elevation(p, previous) - previous) < 0.38)
   )

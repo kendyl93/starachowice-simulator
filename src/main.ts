@@ -70,6 +70,7 @@ function init() {
   const updateWorld = world(scene)
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio)
+  if (new URLSearchParams(location.search).has('tune')) void import('./tuning').then((m) => m.tuning())
   const life = pedestrians(scene, chatter, updateTraffic, () => !overlay.hidden || !atlas.hidden)
   const remarks = passersby(chatter, life.crowd)
   const cab = taxi(scene, chatter)
@@ -233,7 +234,7 @@ function init() {
     dialog(
       district(position),
       'Sterowanie',
-      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nT  —  czat z innymi graczami\nTab  —  lista graczy (kto jest online)\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny, R  —  radio (kolejna stacja). Podczas wyścigu auta zostają na parkingu.',
+      'W A S D  —  poruszanie się\nMysz + przeciągnięcie  —  kamera\nStrzałki  —  obrót i nachylenie kamery\nShift  —  sprint lub turbo\nSpacja  —  skok\nE  —  wsiądź do auta lub na hulajnogę, wysiądź\nF  —  porozmawiaj\nT  —  czat z innymi graczami\nTab  —  lista graczy (kto jest online)\nM  —  mapa i szybka podróż\nEsc  —  pauza / powrót\n\nNa hulajnodze skręcaj klawiszami A i D. Czerwony pasek pokazuje zapas energii.\n\nPodejdź do zaparkowanego auta i naciśnij E. W  —  gaz, S  —  hamulec i wsteczny, A / D  —  kierownica, Spacja  —  ręczny, R  —  radio (kolejna stacja), a gdy auto utknie, R lub przycisk „Ustaw na drodze” stawia je na najbliższej drodze. Podczas wyścigu auta zostają na parkingu.',
     )
   }
   el('pause').onclick = pause
@@ -362,6 +363,19 @@ function init() {
     audio.ping(520)
     notify('Za kółkiem!  •  W / S – gaz i hamulec, A / D – kierownica  •  R – radio', 2.6)
   }
+  function unstick() {
+    if (!car.driving()) return
+    if (!car.unstick())
+      return notify(
+        Math.abs(car.speed()) > 2 ? 'Zwolnij, żeby ustawić auto na drodze' : 'Brak wolnego miejsca na drodze',
+      )
+    position = car.at()
+    floor = car.floor()
+    facing = car.yaw()
+    speed = 0
+    audio.ping(480)
+    notify('Auto ustawione na drodze')
+  }
   function tune() {
     if (!car.driving()) return
     audio.tune()
@@ -436,7 +450,7 @@ function init() {
     if (e.code === 'KeyH') help()
     if (e.code === 'KeyF') talk()
     if (e.code === 'KeyE') use()
-    if (e.code === 'KeyR') tune()
+    if (e.code === 'KeyR') car.stuck() ? unstick() : tune()
     if (e.code === 'Space' && height === 0 && !car.driving()) {
       vY = 5.6
       audio.ping(350)
@@ -537,6 +551,10 @@ function init() {
   el('rideBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
     use()
+  })
+  el('unstick').addEventListener('pointerdown', () => {
+    if (!overlay.hidden || !atlas.hidden) return
+    unstick()
   })
   el('radioBtn').addEventListener('pointerdown', () => {
     if (!overlay.hidden || !atlas.hidden) return
@@ -772,6 +790,7 @@ function init() {
     el('mount').textContent = driving ? 'Wysiądź' : riding ? 'Zsiądź' : spot ? 'Wsiądź' : 'Hulajnoga'
     el('shift').parentElement!.hidden = driving
     el('radioKey').hidden = el('radioBtn').hidden = !driving
+    el('unstick').hidden = !driving || Math.abs(speed) > 2
     el('space').textContent = driving ? 'Ręczny' : 'Skok'
     if (stage === done && elapsed - finishTime > 6) el('quest').hidden = true
   }
