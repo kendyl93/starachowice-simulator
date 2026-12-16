@@ -782,10 +782,13 @@ kbd {
     height: min(42px, 11.5vh);
     font-size: 14px !important;
   }
-  /* The strip sits beside the radar, clear of the taxi panel above it. */
+  /* The strip is flush with the left edge so the thumb reaches it; the radar moves to its right. */
+  body.in-car #radar {
+    left: calc(var(--pad) + 190px + 14px);
+  }
   #strip {
-    left: calc(var(--pad) + clamp(140px, 14vw, 225px) + 14px);
-    bottom: calc(var(--pad) + 40px);
+    left: var(--pad);
+    bottom: calc(var(--pad) + 27px);
     width: 190px;
     height: 60px;
     border-radius: 30px;
