@@ -27,7 +27,7 @@ const memory = (): Sql => {
 let ids = 0
 const store = () => new BoardStore(memory(), () => `run${String(++ids).padStart(8, '0')}`)
 
-const NOON = Date.parse('2026-12-17T11:00:00Z') // Thursday: the lelewela route
+const NOON = Date.parse('2026-12-17T11:00:00Z') // Thursday: the galaktyka route
 const DAY = '2026-12-17'
 const DAY_MS = 86_400_000
 const run = (player: string, ms: number, extra: Partial<Run> = {}): Run => ({
@@ -297,8 +297,8 @@ function drive(route: Route, car: CarId, fraction = 0.8) {
   }
   return { ms, path: encodePath(samples) }
 }
-const lelewela = routes.find((r) => r.id === 'lelewela')!
-const good = drive(lelewela, 'sedan')
+const today = routes.find((r) => r.id === 'galaktyka')!
+const good = drive(today, 'sedan')
 
 describe('http', () => {
   const setup = () => ({ s: store(), l: new Limiter() })
@@ -327,7 +327,7 @@ describe('http', () => {
     player,
     name: 'Kasia',
     car: 'sedan',
-    route: 'lelewela',
+    route: 'galaktyka',
     ms: good.ms,
     path: good.path,
     ...extra,
@@ -349,7 +349,7 @@ describe('http', () => {
     expect(sent.status).toBe(200)
     expect(sent.json).toMatchObject({ ok: true, improved: true, rank: 1, entries: 1, ms: good.ms, day: DAY })
     const board = await call(c, 'GET', '/board?player=abcdefgh1')
-    expect(board.json).toMatchObject({ ok: true, day: DAY, route: 'lelewela', entries: 1 })
+    expect(board.json).toMatchObject({ ok: true, day: DAY, route: 'galaktyka', entries: 1 })
     expect(board.json.top[0]).toMatchObject({ rank: 1, name: 'Kasia', car: 'sedan', ms: good.ms })
     expect(board.json.me).toMatchObject({ rank: 1, id: sent.json.id })
     expect(board.json.top[0].path).toBeUndefined()
@@ -363,7 +363,7 @@ describe('http', () => {
       ok: true,
       id: json.id,
       day: DAY,
-      route: 'lelewela',
+      route: 'galaktyka',
       name: 'Kasia',
       car: 'sedan',
       ms: good.ms,
@@ -374,10 +374,10 @@ describe('http', () => {
   })
   it('rejects a run for any other day’s route', async () => {
     const c = setup()
-    for (const route of ['galaktyka', 'kosciol', 'lubianka', 'wysockiego', '', undefined]) {
+    for (const route of ['zapora', 'kosciol', 'lubianka', 'lelewela', 'wysockiego', '', undefined]) {
       const r = await call(c, 'POST', '/board/submit', submit('abcdefgh1', { route }))
       expect(r.status).toBe(422)
-      expect(r.json).toMatchObject({ error: 'wrong-route', today: 'lelewela' })
+      expect(r.json).toMatchObject({ error: 'wrong-route', today: 'galaktyka' })
     }
     expect((await call(c, 'GET', '/board')).json.entries).toBe(0)
   })
@@ -396,7 +396,7 @@ describe('http', () => {
   })
   it('rejects a cheat with the reason', async () => {
     const c = setup()
-    const fast = drive(lelewela, 'sports', 0.9)
+    const fast = drive(today, 'sports', 0.9)
     const r = await call(c, 'POST', '/board/submit', submit('abcdefgh1', { ...fast, car: 'sedan' }))
     expect(r.status).toBe(422)
     expect(r.json).toMatchObject({ error: 'rejected', fail: 'speed' })

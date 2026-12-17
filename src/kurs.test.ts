@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { estateStart } from './geo'
+import { canMove, estateStart } from './geo'
 import { handling } from './handling'
 import {
   addDays,
@@ -43,6 +43,15 @@ describe('kurs shared tables', () => {
       expect(topSpeed[id]).toBeCloseTo(kind.top * handling.topSpeed, 9)
     }
   })
+  it('ends every route where a car can stand, and keeps the routes apart in length', () => {
+    for (const r of routes) expect(canMove(r.to, undefined, true), r.id).toBe(true)
+    const straight = routes
+      .map((r) => Math.hypot(r.to[0] - START[0], r.to[1] - START[1]))
+      .sort((a, b) => a - b)
+    expect(straight[0]).toBeGreaterThan(200) // nothing too short to be a run
+    expect(straight.at(-1)).toBeGreaterThan(1500) // and a long one
+    expect(straight.filter((d) => d > 400 && d < 1500).length).toBeGreaterThanOrEqual(2) // and some in between
+  })
   it('never makes the start a destination, and every destination is a place on the map', () => {
     const places = Object.values(spots)
     for (const r of routes) {
@@ -80,7 +89,29 @@ describe('the daily route', () => {
   it('is pinned for known dates, so reordering the table is noticed', () => {
     expect(
       ['2026-12-17', '2026-12-18', '2026-12-19', '2026-12-20', '2026-12-21'].map((d) => routeOn(d).id),
-    ).toEqual(['lelewela', 'galaktyka', 'kosciol', 'lubianka', 'lelewela'])
+    ).toEqual(['galaktyka', 'zapora', 'lubianka', 'brzeg', 'kosciol'])
+  })
+  it('puts the long routes on the weekend and the short ones early in the week', () => {
+    // 2026-12-20 is a Sunday.
+    const week = [
+      '2026-12-20',
+      '2026-12-21',
+      '2026-12-22',
+      '2026-12-23',
+      '2026-12-24',
+      '2026-12-25',
+      '2026-12-26',
+    ]
+    expect(week.map((d) => new Date(d + 'T12:00:00Z').getUTCDay())).toEqual([0, 1, 2, 3, 4, 5, 6])
+    expect(week.map((d) => routeOn(d).id)).toEqual([
+      'brzeg',
+      'kosciol',
+      'poczta',
+      'smugowa',
+      'galaktyka',
+      'zapora',
+      'lubianka',
+    ])
   })
   it('cycles through every route and repeats after one cycle, over a year', () => {
     let day = '2026-01-01'
@@ -93,20 +124,20 @@ describe('the daily route', () => {
   })
   it('belongs to the Warsaw date, not the UTC one', () => {
     // 23:30 UTC on the 17th is already the 18th in Warsaw.
-    expect(dayOf('galaktyka', at('2026-12-17T23:30:00Z'))).toBe('2026-12-18')
-    expect(dayOf('lelewela', at('2026-12-17T23:30:00Z'))).toBeUndefined()
+    expect(dayOf('zapora', at('2026-12-17T23:30:00Z'))).toBe('2026-12-18')
+    expect(dayOf('galaktyka', at('2026-12-17T23:30:00Z'))).toBeUndefined()
   })
   it('takes yesterday’s route for a few minutes after midnight, and files it under yesterday', () => {
     const midnight = at('2026-12-17T23:00:00Z') // 00:00 on the 18th
-    expect(dayOf('lelewela', midnight + 1000)).toBe('2026-12-17')
-    expect(dayOf('lelewela', midnight + (GRACE - 1) * 1000)).toBe('2026-12-17')
-    expect(dayOf('lelewela', midnight + GRACE * 1000)).toBeUndefined()
-    expect(dayOf('galaktyka', midnight + GRACE * 1000)).toBe('2026-12-18')
+    expect(dayOf('galaktyka', midnight + 1000)).toBe('2026-12-17')
+    expect(dayOf('galaktyka', midnight + (GRACE - 1) * 1000)).toBe('2026-12-17')
+    expect(dayOf('galaktyka', midnight + GRACE * 1000)).toBeUndefined()
+    expect(dayOf('zapora', midnight + GRACE * 1000)).toBe('2026-12-18')
   })
   it('rejects any other route, and anything that is not a route', () => {
     const noon = at('2026-12-17T11:00:00Z')
-    expect(dayOf('lelewela', noon)).toBe('2026-12-17')
-    for (const r of ['galaktyka', 'kosciol', 'lubianka', 'wysockiego', '', undefined, 7, null])
+    expect(dayOf('galaktyka', noon)).toBe('2026-12-17')
+    for (const r of ['zapora', 'kosciol', 'lubianka', 'lelewela', 'wysockiego', '', undefined, 7, null])
       expect(dayOf(r, noon)).toBeUndefined()
   })
 })
@@ -130,7 +161,7 @@ function drive(route: Route, car: CarId, fraction = 0.8) {
   return { samples, ms }
 }
 const lubianka = routes.find((r) => r.id === 'lubianka')!
-const lelewela = routes.find((r) => r.id === 'lelewela')!
+const kosciol = routes.find((r) => r.id === 'kosciol')!
 
 describe('path codec', () => {
   it('round-trips positions to a decimetre and headings to a degree and a half', () => {
@@ -172,7 +203,7 @@ describe('path codec', () => {
     ).toThrow(RangeError)
   })
   it('rejects text that is not a path', () => {
-    const good = encodePath(drive(lelewela, 'sedan').samples)
+    const good = encodePath(drive(kosciol, 'sedan').samples)
     for (const bad of [
       undefined,
       null,
@@ -232,7 +263,7 @@ describe('run check', () => {
       checkRun(lubianka, 'sedan', ms, encodePath([...samples.slice(0, -1), far(samples.at(-1)!, 20)])),
     ).toEqual({ ok: false, fail: 'finish' })
     // Wrong route's destination is just an end outside this route's zone.
-    const other = ok(lelewela, 'sedan')
+    const other = ok(kosciol, 'sedan')
     expect(checkRun(lubianka, 'sedan', other.ms, other.path)).toMatchObject({ ok: false })
   })
   it('rejects a duration that is not the claimed time', () => {

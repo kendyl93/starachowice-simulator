@@ -4,27 +4,49 @@
 
 export type Spot = [number, number]
 
-// Real places on the map, each right on a street a car can reach. src/taxi.ts takes its pick-up and
-// drop-off places from here, and kurs.test.ts pins `wysockiego` to `estateStart` in src/geo.ts.
-export const spots: Record<'lelewela' | 'wysockiego' | 'galaktyka' | 'kosciol' | 'lubianka', Spot> = {
+// Real places on the map, each on or beside a street a car can reach. src/taxi.ts takes its pick-up and
+// drop-off places from here, and kurs.test.ts pins `wysockiego` to `estateStart` in src/geo.ts and checks
+// that a car can stand on every route's end. Lelewela is a taxi place only: at 145 m by road it is too
+// short for a ranked run.
+export const spots: Record<
+  | 'lelewela'
+  | 'wysockiego'
+  | 'galaktyka'
+  | 'kosciol'
+  | 'lubianka'
+  | 'poczta'
+  | 'smugowa'
+  | 'zapora'
+  | 'brzeg',
+  Spot
+> = {
   lelewela: [1226, -947],
   wysockiego: [1170, -1040],
   galaktyka: [1002, -1169],
   kosciol: [971, -970],
   lubianka: [-197.6, -94],
+  poczta: [1318.7, -717], // the Poczta Polska stop on Odido's street
+  smugowa: [899.2, -228.7], // the bus stop Smugowa / Jelenia
+  zapora: [835.9, 281.1], // the bus stop Lubianka - Zapora, at the dam
+  brzeg: [234.3, 101.3], // the road end 20 m from the lake, on the south shore
 }
 
 // Every run starts here, and never ends here: Wysockiego is the start, so it cannot be a destination.
 export const START: Spot = spots.wysockiego
 
 export type Route = { id: string; name: string; to: Spot }
-// The daily route is the date's day number modulo the length of this list. Append new routes; reordering
-// or inserting changes which route a given date gets.
+// The daily route is the date's day number modulo the length of this list, so with 7 routes each one
+// falls on a fixed weekday (day 0, 1 January 1970, was a Thursday): index 0 is Thursday. Short ones sit
+// on weekdays, the longest on Saturday and Sunday. The lengths are real road distances from the start.
+// Append new routes; reordering or inserting changes which route a given date gets.
 export const routes: readonly Route[] = [
-  { id: 'lelewela', name: 'Lelewela', to: spots.lelewela },
-  { id: 'galaktyka', name: 'Galaktyka 2', to: spots.galaktyka },
-  { id: 'kosciol', name: 'Kościół MBNP', to: spots.kosciol },
-  { id: 'lubianka', name: 'Lubianka', to: spots.lubianka },
+  { id: 'galaktyka', name: 'Galaktyka 2', to: spots.galaktyka }, // Thu, 620 m
+  { id: 'zapora', name: 'Zapora', to: spots.zapora }, // Fri, 1.6 km
+  { id: 'lubianka', name: 'Lubianka', to: spots.lubianka }, // Sat, 2.4 km
+  { id: 'brzeg', name: 'Brzeg zalewu', to: spots.brzeg }, // Sun, 2.1 km
+  { id: 'kosciol', name: 'Kościół MBNP', to: spots.kosciol }, // Mon, 300 m
+  { id: 'poczta', name: 'Poczta Polska', to: spots.poczta }, // Tue, 470 m
+  { id: 'smugowa', name: 'Smugowa', to: spots.smugowa }, // Wed, 1.1 km
 ]
 
 // The cars a run can be driven in (the taxis in src/save.ts) and each one's top speed in m/s: its
