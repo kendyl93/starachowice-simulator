@@ -210,22 +210,35 @@ export const people: {
     // What he says when you sit down with him, one after another.
     lines: [
       'Panie kochany, siadaj Pan. Dziś jest taka trasa, że… no, na chłopski rozum, kto szybszy, ten lepszy. Jedziesz?',
-      'O, taksiarz! Ty tam masz pod maską… no, ten wałek od kierownicy. Dobra, jest trasa na dziś. Pokaż Pan, co umiesz!',
+      'Siema, szefie! Ale bryka, no wypas, ekstra! Chcesz se pojeździć na czas? Gaz do dechy i jazda bez trzymanki!',
       'Faceta to musi być czuć, panie. Auto tak samo. Gaz w podłogę i słuchasz, jak ten, no, cylinder bulgocze. Pojedziesz trasę?',
       'A iiidź Pan! Nie wiesz, co to Kurs dnia? Jedna trasa, wszyscy jadą i… no, kto pierwszy, ten pierwszy.',
+      'Ej, panie kochany, w Starachowicach to my kiedyś z Polonezem… no, z gablotą, po rynku, na gumie! Teraz ty. Kto z kopyta, ten wygrywa.',
+      'Luzik, siadaj Pan, ławka ciepła. Trasa na dziś gotowa, jak w banku. Tylko nie na pałę, no, z głową. Jedziesz?',
+      'O, taksiarz! Ty tam masz pod maską… no, ten wałek od kierownicy. Dobra, jest trasa na dziś. Pokaż Pan, co umiesz!',
+      'Czołem, kolego! Jedna trasa na dzień, świeża jak bułka z rana. Ja trzymam stoper, ty trzymaj… no, ten, kierownicę. Jedziesz?',
       'Ja bym ci powiedział, co ci w tym aucie… ten, no, kondensator od zawieszenia pracuje. Ale ja tu siedzę. Ty jedź, ja trzymam czas.',
+      'Fura, panie, to nie jest szpan. Fura to jest… no, to jest charakter. Pokaż Pan, jaki masz. Dziś trasa jest taka, że palce lizać.',
     ],
     // After a run: a new best, a slower run, and a place among the first three.
     kurs: {
       record: [
         'Panie kochany! Ale żeś pojechał! Na chłopski rozum, to jest rekord. Nawet tłumik by się wzruszył.',
+        'Matko jedyna, ni to Fiat, ni to rakieta! Rekord, panie, rekord, pełen wypas!',
+        'Z kopyta, z jajem, elegancko! Takiego czasu to ja w życiu nie widziałem, a ja… no, wiele widziałem. Rekord dnia, szefie!',
         'Faceta to musi być czuć, a ciebie czuć na całą tablicę! Nowy rekord dnia, no… no, wow.',
       ],
       slower: [
         'No, było dobrze. Tylko ci się ten, no, sprzęgło… nie, noga ugięła. Jeszcze raz, panie kochany!',
         'A iiidź Pan, to nie jest twój czas. Na chłopski rozum, ten zakręt trzeba było… no, ciąć!',
+        'Szkoda gadać, panie. Wolno, jakbyś maluchem pod górkę, z babcią i… no, z arbuzem. Jeszcze raz, dasz radę!',
+        'Lipa, ale luzik. Nie piłuj tak, tylko dociśnij… no, ten pedał z prawej. Gaz, nie hamulec! Jeszcze raz!',
       ],
-      podium: ['Panie kochany, pierwsza trójka! Ja bym ci za to dał… no, ten, kluczyk. Szczęśliwy kluczyk.'],
+      podium: [
+        'Panie kochany, pierwsza trójka! Ja bym ci za to dał… no, ten, kluczyk. Szczęśliwy kluczyk.',
+        'Na pudle, szefie! Ja bym ci postawił… no, ten, oranżadę. Zimną, z bąbelkiem!',
+        'Pierwsza trójka, no no! Faceta to musi być czuć, a ciebie czuć aż tu, na ławce. Bomba, panie kochany!',
+      ],
     },
   },
 ]
