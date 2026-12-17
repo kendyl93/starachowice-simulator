@@ -3,6 +3,7 @@ import { beam, box, cream, group, orange, rod } from './art'
 import { texture } from './environment'
 import { land, local, lowerY, upperY, type Point } from './geo'
 import { kamilAt } from './kamil'
+import { piotr } from './piotr'
 
 export const people: {
   name: string
@@ -13,6 +14,9 @@ export const people: {
   lines: string[]
   shouts?: string[]
   shop?: string[]
+  // Piotr: sits on his bench and never walks off it (src/piotr.ts); his reactions to a Kurs dnia run.
+  seated?: boolean
+  kurs?: { record: string[]; slower: string[]; podium: string[] }
 }[] = [
   {
     name: 'Pani Krysia',
@@ -185,6 +189,44 @@ export const people: {
       'Drożdżówka to cukier, a cukier to paliwo dla mózgu. Mózg to dwa procent masy ciała, a zjada jakieś dwadzieścia procent energii. Dlatego ja tyle jem. Tłumaczę się.',
       'Trzy rzeczy w kieszeni, nie więcej. W Heroes trzecich armia ma siedem miejsc i też trzeba wybierać, kogo zostawić w domu.',
     ],
+  },
+  {
+    // Invented, not a real person. On the bench in front of the building next to Kamil's shop; the only
+    // way into Kurs dnia. Loves every car and knows how they work, but not what the parts are called.
+    name: 'Piotr',
+    pos: piotr.at,
+    floor: land(piotr.at),
+    color: 0xa8402c,
+    look: {
+      hair: 'short',
+      hairColor: 0x3b2a1c,
+      skin: 0xd9a888,
+      pants: 0x2a2d35,
+      shoes: 0xe8e4da,
+      build: -0.1,
+      height: 0.98,
+    },
+    seated: true,
+    // What he says when you sit down with him, one after another.
+    lines: [
+      'Panie kochany, siadaj Pan. Dziś jest taka trasa, że… no, na chłopski rozum, kto szybszy, ten lepszy. Jedziesz?',
+      'O, taksiarz! Ty tam masz pod maską… no, ten wałek od kierownicy. Dobra, jest trasa na dziś. Pokaż Pan, co umiesz!',
+      'Faceta to musi być czuć, panie. Auto tak samo. Gaz w podłogę i słuchasz, jak ten, no, cylinder bulgocze. Pojedziesz trasę?',
+      'A iiidź Pan! Nie wiesz, co to Kurs dnia? Jedna trasa, wszyscy jadą i… no, kto pierwszy, ten pierwszy.',
+      'Ja bym ci powiedział, co ci w tym aucie… ten, no, kondensator od zawieszenia pracuje. Ale ja tu siedzę. Ty jedź, ja trzymam czas.',
+    ],
+    // After a run: a new best, a slower run, and a place among the first three.
+    kurs: {
+      record: [
+        'Panie kochany! Ale żeś pojechał! Na chłopski rozum, to jest rekord. Nawet tłumik by się wzruszył.',
+        'Faceta to musi być czuć, a ciebie czuć na całą tablicę! Nowy rekord dnia, no… no, wow.',
+      ],
+      slower: [
+        'No, było dobrze. Tylko ci się ten, no, sprzęgło… nie, noga ugięła. Jeszcze raz, panie kochany!',
+        'A iiidź Pan, to nie jest twój czas. Na chłopski rozum, ten zakręt trzeba było… no, ciąć!',
+      ],
+      podium: ['Panie kochany, pierwsza trójka! Ja bym ci za to dał… no, ten, kluczyk. Szczęśliwy kluczyk.'],
+    },
   },
 ]
 const black = 0x191b1a,

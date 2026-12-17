@@ -1,6 +1,7 @@
 import { angle, distance, map, estateStart, start, heading, type Path, type Point } from './geo'
 import { kamil } from './kamil'
 import { komis } from './komis'
+import { piotr } from './piotr'
 import { people } from './actors'
 import { foodStops } from './food'
 
@@ -12,6 +13,16 @@ export const destinations: { name: string; point: Point; yaw: number; pitch?: nu
   { name: 'Molo', point: start, yaw: heading, pitch: 0.207 },
   { name: 'Lelewela', point: [1226, -947], yaw: -2.13, pitch: -0.052 },
   { name: 'Komis', point: komis.door, yaw: angle(komis.door, komis.at(komis.length / 2, 0)) },
+  // Piotr's bench is placed once the street is built, so where to stand is read when it is chosen.
+  {
+    name: 'Kurs dnia (Piotr)',
+    get point() {
+      return piotr.front()
+    },
+    get yaw() {
+      return piotr.yaw + Math.PI
+    },
+  },
 ]
 // Another player, for the radar and the map: drawn as an arrow in their jacket colour.
 export type Marker = { pos: Point; yaw: number; name: string; color: string }
@@ -187,6 +198,7 @@ export function radar() {
       [cab, 'T'],
       [komis.centre, 'K'],
       [kamil.at, 'S'],
+      [piotr.at, 'P'],
     ] as const) {
       if (!spot) continue
       const a = angle(p, spot) - yaw,
@@ -283,6 +295,7 @@ export function radar() {
       [cab, 'T', 'Taxi'],
       [komis.centre, 'K', 'Komis'],
       [kamil.at, 'S', 'Sklep'],
+      [piotr.at, 'P', 'Kurs dnia'],
     ] as const) {
       if (!spot) continue
       foodIcon(c, [(spot[0] - left) * s, (spot[1] - top) * s], 15, letter, '#d9a206')
