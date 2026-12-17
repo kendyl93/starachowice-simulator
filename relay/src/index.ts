@@ -1,4 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
+import { BoardStore, handle, isOwner, Limiter } from './board'
 
 // The multiplayer relay. Every player opens one WebSocket to the single Room below, which keeps
 // the game's star shape without WebRTC: the oldest socket is the host, and the Room passes
@@ -10,7 +11,7 @@ import { DurableObject } from 'cloudflare:workers'
 //                    { role: 'host' | 'client' }   on joining and after the host leaves
 //                    { link, up }   host only: a client joined or left
 
-type Env = { ROOM: DurableObjectNamespace<Room> }
+type Env = { ROOM: DurableObjectNamespace<Room>; BOARD: DurableObjectNamespace<Board>; ADMIN_TOKEN?: string }
 type Tag = { id: string; seq: number; host: boolean; chat: number }
 
 const CROWD = 24,
@@ -31,6 +32,11 @@ const rooms: Record<string, string> = { '/v1': 'lubianka', '/v2': 'lubianka-v2' 
 export default {
   async fetch(request: Request, env: Env) {
     const url = new URL(request.url)
+    // The board, the counter and the owner's commands are plain HTTP, handled by the one Board.
+    if (/^\/(board|count|admin)(\/|$)/.test(url.pathname)) {
+      if (!allowed(request.headers.get('Origin'))) return new Response('Forbidden', { status: 403 })
+      return env.BOARD.get(env.BOARD.idFromName('board')).fetch(request)
+    }
     const room = rooms[url.pathname]
     if (!room) return new Response('Lubianka relay', { status: 404 })
     if (request.headers.get('Upgrade') !== 'websocket') return new Response('WebSocket only', { status: 426 })
@@ -148,5 +154,17 @@ export class Room extends DurableObject<Env> {
     if (!next) return
     next.serializeAttachment({ ...tag(next), host: true })
     for (const s of rest) put(s, { role: s === next ? 'host' : 'client' })
+  }
+}
+
+// The Kurs dnia board and the anonymous counter, in SQLite storage. One instance serves everyone:
+// at a few hundred players a day that is far under what a Durable Object handles. The logic is in
+// board.ts. The owner's commands need ADMIN_TOKEN, a Worker secret (see relay/README.md).
+export class Board extends DurableObject<Env> {
+  private store = new BoardStore(this.ctx.storage.sql)
+  private limiter = new Limiter()
+
+  async fetch(request: Request) {
+    return handle(this.store, this.limiter, request, await isOwner(request, this.env.ADMIN_TOKEN))
   }
 }
