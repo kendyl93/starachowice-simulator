@@ -86,13 +86,22 @@ const storage = () => {
     return undefined
   }
 }
+// `?cash=3000` in a dev build: the złoty to set, or undefined for no such parameter or a bad value.
+// Release builds ignore it, so a shared link cannot hand out a free sports car (the save in
+// `localStorage` can still be edited by hand; this is not security).
+export function cashFromUrl(url: URL, dev: boolean) {
+  const cash = Number(url.searchParams.get('cash'))
+  return dev && url.searchParams.has('cash') && Number.isInteger(cash) && cash >= 0 && cash <= MAX_CASH
+    ? cash
+    : undefined
+}
 function load() {
   const s = parse(storage()?.getItem(saveKey()) ?? null)
-  // `?cash=3000` sets the złoty for testing, then leaves the address so a reload keeps the saved value.
+  // Dev only: the value leaves the address so a reload keeps the saved one.
   if (typeof location !== 'undefined') {
     const url = new URL(location.href),
-      cash = Number(url.searchParams.get('cash'))
-    if (url.searchParams.has('cash') && Number.isInteger(cash) && cash >= 0 && cash <= MAX_CASH) {
+      cash = cashFromUrl(url, import.meta.env.DEV)
+    if (cash !== undefined) {
       s.cash = cash
       url.searchParams.delete('cash')
       history.replaceState(null, '', url)

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buy, fresh, nextGoal, parse, prices, saveKey, select, type Save } from './save'
+import { buy, cashFromUrl, fresh, nextGoal, parse, prices, saveKey, select, type Save } from './save'
 
 const stored = (s: Partial<Save> & Record<string, unknown>) => JSON.stringify({ v: 1, ...s })
 
@@ -92,5 +92,16 @@ describe('save', () => {
     expect(nextGoal(s)).toBe('city')
     s.owned = ['sedan', 'city', 'suv', 'sports']
     expect(nextGoal(s)).toBeUndefined()
+  })
+  it('sets złoty from ?cash in a dev build only', () => {
+    const at = (query: string) => new URL('https://example.test/v3/' + query)
+    expect(cashFromUrl(at('?cash=3000'), true)).toBe(3000)
+    expect(cashFromUrl(at('?cash=0'), true)).toBe(0)
+    expect(cashFromUrl(at('?cash=3000'), false)).toBeUndefined()
+    expect(cashFromUrl(at('?errand&cash=3000'), false)).toBeUndefined()
+  })
+  it('ignores a bad ?cash', () => {
+    for (const q of ['', '?cash=-5', '?cash=12.5', '?cash=lots', '?cash=2000000000'])
+      expect(cashFromUrl(new URL('https://example.test/' + q), true)).toBeUndefined()
   })
 })
