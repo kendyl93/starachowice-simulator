@@ -29,10 +29,12 @@ CAST = [
     ('Bartek', 'test', '9098', 0.55),
     ('Pani Jadzia', 'test', '1889', 0.5),
     ('Kamil', '1_hours', '3553', 0.8),
-    ('Piotr', '1_hours', '3283', 0.7),
+    ('Piotr', '1_hours', '3283', 0.9),
 ]
 SHARED_VOICES = range(8)
 WET = {8}
+# Quick, excitable delivery: a lower cfg_weight speeds the pacing up (Piotr).
+LIVELY = {9}
 # Whole lines too short for the model to say cleanly on their own.
 WHOLE = {'Ej!': 'Eeej!'}
 # Spoken the way a local would say it; the clip still keys on the written line.
@@ -158,7 +160,7 @@ def main():
             torch.manual_seed(7 + attempt * 101 + args.seed * 1000)
             wav = model.generate(spoken(text, voice), language_id='pl', audio_prompt_path=refs[voice],
                                  exaggeration=min(0.9, CAST[voice][3] + (0.15 if emphatic else 0)),
-                                 cfg_weight=0.4 if voice in WET else 0.5)
+                                 cfg_weight=0.4 if voice in WET else 0.3 if voice in LIVELY else 0.5)
             tmp = CACHE / f'{key}.wav'
             torchaudio.save(str(tmp), wav, model.sr)
             heard = mlx_whisper.transcribe(str(tmp), path_or_hf_repo='mlx-community/whisper-large-v3-turbo', language='pl')['text']
