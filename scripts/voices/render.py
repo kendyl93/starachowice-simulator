@@ -18,7 +18,7 @@ MLS = 'https://huggingface.co/datasets/facebook/multilingual_librispeech/resolve
 
 # Voice n is resident n in src/actors.ts; pedestrians borrow the voice of the
 # resident whose body they wear. Kamil only voices his own lines, with a wet
-# lisp and a hoarse rasp (WET).
+# lisp and a hoarse rasp (WET). Piotr is a young lad's own voice: he is not in SHARED_VOICES.
 CAST = [
     ('Pani Krysia', 'dev', '8502', 0.55),
     ('Pan Mirek', 'dev', '7775', 0.5),
@@ -29,6 +29,7 @@ CAST = [
     ('Bartek', 'test', '9098', 0.55),
     ('Pani Jadzia', 'test', '1889', 0.5),
     ('Kamil', '1_hours', '3553', 0.8),
+    ('Piotr', '1_hours', '3283', 0.7),
 ]
 SHARED_VOICES = range(8)
 WET = {8}
