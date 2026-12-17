@@ -114,6 +114,26 @@ describe('the result screen', () => {
       'Tryb ?tune zmienia jazdę: ten wynik nie idzie na tablicę.',
     ])
   })
+  it('shows how the run went against the ghost, beside the rest', () => {
+    const v = resultView({ ...base, ms: 70_000, ghost: { name: 'Kasia', ms: 72_300, own: false } })
+    expect(v.vs).toEqual({ text: 'Wygrałeś o 2,3 s', won: true, who: 'Duch: Kasia • 1:12,30' })
+    expect(v.headline).toBe('Nowy rekord dnia!')
+    const lost = resultView({ ...base, ms: 70_800, ghost: { name: 'Ola', ms: 70_000, own: true } })
+    expect(lost.vs).toEqual({ text: 'Brakło 0,8 s', won: false, who: 'Duch: twój rekord dnia • 1:10,00' })
+    expect(resultView(base).vs).toBeUndefined()
+  })
+  it('keeps a run on another route off the board and says why', () => {
+    const v = resultView({
+      ...base,
+      ranked: false,
+      improved: false,
+      outcome: undefined,
+      ghost: { name: 'Kasia', ms: 80_000, own: false },
+    })
+    expect(v.headline).toBe('Przejazd ukończony')
+    expect(v.lines).toEqual(['To nie jest dzisiejsza trasa dnia, więc ten czas nie idzie na tablicę.'])
+    expect(v.vs?.text).toBe('Wygrałeś o 9,6 s')
+  })
   it('works with no board at all', () => {
     expect(resultView({ ...base, online: false }).lines).toEqual([
       'Tablica jest niedostępna w tej wersji gry.',

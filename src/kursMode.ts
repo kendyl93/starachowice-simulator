@@ -5,7 +5,9 @@
 import * as T from 'three'
 import { people } from './actors'
 import { group } from './art'
+import { remoteCar, steering } from './car'
 import { angle, distance, land, type Point } from './geo'
+import { chooseGhost, ghostLabel, motion, type GhostRun } from './ghost'
 import {
   boardView,
   carName,
@@ -16,7 +18,19 @@ import {
   type ResultInput,
   type RowView,
 } from './kursBoard'
-import { BOARD_ON, getBoard, post } from './kursNet'
+import {
+  BEAT_BAD,
+  BEAT_GONE,
+  BEAT_NO_BOARD,
+  BEAT_OFFLINE,
+  beatLink,
+  challengeBanner,
+  parseBeat,
+  SHARE_TEXT,
+  SHARE_TITLE,
+  withoutBeat,
+} from './kursBeat'
+import { BOARD_ON, getBoard, getRun, post } from './kursNet'
 import { FINISH_ZONE, KursRun, type Finished } from './kursRun'
 import { routeOn, routes, START, warsaw, type CarId, type Route } from './kurs'
 import {
@@ -33,12 +47,16 @@ import {
 } from './kursSubmit'
 import { cleanName, NAME_MAX } from './names'
 import { piotr } from './piotr'
+import { taxis } from './taxis'
 
 const el = (id: string) => document.getElementById(id)!
 const lines = people.find((p) => p.name === 'Piotr')!
 const START_ZONE = 3.5
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const tenths = (ms: number) => formatTime(ms).slice(0, -1) // 1:12,4
+const GHOST_TINT = 0x9fd8ff
+// The phone's own share sheet when there is one on a touch screen; otherwise the link is copied.
+const nativeShare = () => matchMedia('(pointer: coarse)').matches && typeof navigator.share === 'function'
 
 export type KursIO = {
   // Piotr's voice: a line from `people`, read aloud.
@@ -123,9 +141,59 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     shownText = ''
   const active = () => !!run && (run.phase === 'count' || run.phase === 'go')
 
+  // ---- The ghost: a stored run raced beside the player, drawn as a translucent car ----
+  // `car` is made at the first frame after "go" and removed when the run ends or the ghost has
+  // finished. `raced` outlives the car: the result screen needs to know whom the run was against.
+  let ghost: { run: GhostRun; own: boolean; car?: ReturnType<typeof remoteCar> } | undefined,
+    raced: { name: string; ms: number; own: boolean } | undefined
+  const runs = new Map<string, GhostRun>() // by run id and time: a row's path changes when its player improves
+  let challenge: GhostRun | undefined // a "Pobij mnie" run, kept for every try until the player leaves
+  function dropGhost() {
+    ghost?.car?.remove()
+    ghost = undefined
+  }
+  const hudGhost = (text: string) => {
+    el('kurs-hud-ghost').textContent = text
+    el('kurs-hud-ghost').hidden = !text
+  }
+  // Finds the run to race and holds it for `r`. Late answers do nothing once the run is over.
+  async function summon(r: KursRun) {
+    if (challenge) {
+      raced = { name: challenge.name, ms: challenge.ms, own: false }
+      ghost = { run: challenge, own: false }
+      return
+    }
+    const fresh = await pendingBoard
+    if (run !== r) return
+    const pick = chooseGhost(fresh ?? board, bestToday(stored, today(), r.route.id))
+    if (!pick) return
+    const key = `${pick.row.id}:${pick.row.ms}`
+    let found = runs.get(key)
+    if (!found) {
+      const reply = await getRun(pick.row.id)
+      if (run !== r || reply.kind !== 'ok') return
+      found = reply.run
+      runs.set(key, found)
+    }
+    if (found.route !== r.route.id) return
+    raced = { name: found.name, ms: found.ms, own: pick.own }
+    ghost = { run: found, own: pick.own }
+    hudGhost(ghostLabel(found.name, pick.own, tenths(found.ms)))
+  }
+  function moveGhost(r: KursRun, dt: number) {
+    if (!ghost || r.phase !== 'go') return
+    const m = motion(ghost.run.samples, ghost.run.ms, r.ms)
+    if (m.done) return dropGhost()
+    ghost.car ??= remoteCar(scene, GHOST_TINT, taxis[ghost.run.car].model, false, true)
+    const p: Point = [m.pose.x, m.pose.z]
+    ghost.car.place(p, m.pose.h, land(p), m.speed, steering(m.speed, m.turn), dt)
+  }
+
   // ---- Piotr's offer ----
   let board: Board | undefined,
-    reachable = true
+    reachable = true,
+    pendingBoard: Promise<Board | undefined> = Promise.resolve(undefined)
+  const fetchBoard = () => (pendingBoard = getBoard(stored.player))
   function renderOffer() {
     const view = offerView({
       route: routeId(),
@@ -147,7 +215,7 @@ export function kursMode(scene: T.Scene, io: KursIO) {
   }
   async function loadBoard() {
     const mine = ++epoch
-    const b = await getBoard(stored.player)
+    const b = await fetchBoard()
     if (mine !== epoch) return
     board = b
     reachable = !!b
@@ -156,6 +224,7 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     else if (!el('kurs-result').hidden) renderResult()
   }
   function open() {
+    challenge = undefined
     serverRoute = undefined
     board = undefined
     reachable = BOARD_ON
@@ -169,7 +238,15 @@ export function kursMode(scene: T.Scene, io: KursIO) {
 
   // ---- The result screen ----
   type Shown = {
-    result?: { ms: number; car: CarId; best: number; improved: boolean; route: string }
+    result?: {
+      ms: number
+      car: CarId
+      best: number
+      improved: boolean
+      route: string
+      ranked: boolean
+      vs?: { name: string; ms: number; own: boolean }
+    }
     outcome?: Outcome
     board?: Board
     sending: boolean
@@ -177,6 +254,9 @@ export function kursMode(scene: T.Scene, io: KursIO) {
   }
   let shown: Shown = { sending: false }
   const needName = () => !cleanName(stored.name) && !!stored.pending
+  // The run a "Pobij mnie" link would name: the player's own best of today, once the board has it.
+  const shareId = () =>
+    tuned || !BOARD_ON || shown.result?.ranked === false ? undefined : (shown.board ?? board)?.me?.id
 
   function boardRow(r: RowView) {
     const li = document.createElement('li')
@@ -206,6 +286,8 @@ export function kursMode(scene: T.Scene, io: KursIO) {
         board: shown.board,
         online: BOARD_ON,
         tuned,
+        ranked: result.ranked,
+        ghost: result.vs,
       },
       view = input && resultView(input)
     el('kurs-where').textContent = `Kurs dnia • ${routeName(result?.route ?? routeId())}`
@@ -222,6 +304,15 @@ export function kursMode(scene: T.Scene, io: KursIO) {
         return li
       }),
     )
+    const vs = view?.vs
+    el('kurs-vs').hidden = !vs
+    el('kurs-vs-text').textContent = vs?.text ?? ''
+    el('kurs-vs-who').textContent = vs?.who ?? ''
+    el('kurs-vs').dataset.won = String(vs?.won ?? '')
+    el('kurs-today').hidden = result?.ranked === false
+    el('kurs-share').textContent = nativeShare() ? 'Udostępnij' : 'Kopiuj link'
+    el('kurs-share').hidden = !shareId()
+    if (!shareId()) el('kurs-share-msg').textContent = ''
     el('kurs-name-form').hidden = !(result && needName())
     el('kurs-again').textContent = result ? 'Jeszcze raz' : 'Jedź trasę'
     const bv = b && boardView(b)
@@ -263,7 +354,7 @@ export function kursMode(scene: T.Scene, io: KursIO) {
   // The board as it is after the send, with the player's own row.
   async function refresh() {
     const mine = epoch
-    const b = await getBoard(stored.player)
+    const b = await fetchBoard()
     if (mine !== epoch) return
     shown.board = b
     if (b) board = b
@@ -287,6 +378,7 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     if (!el('kurs-result').hidden) renderResult()
   }
   async function settle() {
+    if (shown.result?.ranked === false) return
     const mine = epoch
     if (!needName() && !tuned) {
       await send()
@@ -301,7 +393,12 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     ++epoch
     reacted = false
     let result: Shown['result']
-    if (tuned) {
+    const vs = raced
+    // A "Pobij mnie" run on another day's route is shown, never stored or sent.
+    const ranked = r.route.id === routeId()
+    if (!ranked && !tuned) {
+      result = { ms: f.ms, car: r.car, best: f.ms, improved: false, route: r.route.id, ranked, vs }
+    } else if (tuned) {
       // ?tune changes the driving numbers: the time is shown and counts for nothing.
       const best = bestToday(stored, today(), r.route.id)
       result = {
@@ -310,13 +407,23 @@ export function kursMode(scene: T.Scene, io: KursIO) {
         best: Math.min(best ?? f.ms, f.ms),
         improved: best === undefined || f.ms < best,
         route: r.route.id,
+        ranked,
+        vs,
       }
     } else {
       const after = afterRun(stored, { day: today(), route: r.route.id, car: r.car, ms: f.ms, path: f.path })
       stored = after.stored
       if (after.send && !stored.player) stored = { ...stored, player: randomId() }
       persist()
-      result = { ms: f.ms, car: r.car, best: after.best, improved: after.improved, route: r.route.id }
+      result = {
+        ms: f.ms,
+        car: r.car,
+        best: after.best,
+        improved: after.improved,
+        route: r.route.id,
+        ranked,
+        vs,
+      }
     }
     shown = { result, sending: false }
     ;(el('kurs-name') as HTMLInputElement).value ||= cleanName(io.nick())
@@ -342,8 +449,10 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     run = undefined
     ++epoch
     clearTimeout(timer)
+    dropGhost()
+    raced = undefined
     io.close()
-    const r = route()
+    const r = (challenge && routes.find((x) => x.id === challenge!.route)) || route()
     io.place()
     run = new KursRun(r, io.car())
     shownCount = -1
@@ -355,13 +464,17 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     el('kurs-hud-route').textContent = `Kurs dnia • ${r.name}`
     el('kurs-hud-state').textContent = carName(run.car)
     el('kurs-hud-time').textContent = '0:00,0'
+    hudGhost(challenge ? challengeBanner(challenge.name, tenths(challenge.ms)) : '')
+    void summon(run)
   }
   function hideRun() {
+    dropGhost()
     zones.visible = mark.hidden = true
     el('kurs-count').hidden = el('kurs-hud').hidden = el('taxi-nav').hidden = true
   }
   function stop() {
     run = undefined
+    challenge = undefined
     ++epoch
     hideRun()
   }
@@ -383,6 +496,7 @@ export function kursMode(scene: T.Scene, io: KursIO) {
         return
       }
     }
+    moveGhost(r, dt)
     if (!active()) return
     // The countdown and the clock.
     const big = el('kurs-count')
@@ -433,7 +547,7 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     shown = { sending: false, board }
     renderResult()
     io.open('kurs-result', 'kurs-again')
-    void getBoard(stored.player).then((b) => {
+    void fetchBoard().then((b) => {
       if (mine !== epoch) return
       shown.board = b
       if (b) board = b
@@ -441,6 +555,27 @@ export function kursMode(scene: T.Scene, io: KursIO) {
     })
   }
   el('kurs-again').onclick = begin
+  el('kurs-share').onclick = async () => {
+    const id = shareId(),
+      msg = el('kurs-share-msg')
+    if (!id) return
+    const url = beatLink(location.href, import.meta.env.BASE_URL, id)
+    msg.textContent = ''
+    if (nativeShare()) {
+      try {
+        await navigator.share({ title: SHARE_TITLE, text: SHARE_TEXT, url })
+        return
+      } catch (e) {
+        if ((e as Error).name === 'AbortError') return
+      }
+    }
+    try {
+      await navigator.clipboard.writeText(url)
+      msg.textContent = 'Link skopiowany. Wyślij go znajomym.'
+    } catch {
+      msg.textContent = `Skopiuj ręcznie: ${url}`
+    }
+  }
   el('kurs-close').onclick = () => io.close()
   el('kurs-restart').onclick = begin
   el('kurs-quit').onclick = () => {
@@ -468,6 +603,7 @@ export function kursMode(scene: T.Scene, io: KursIO) {
   function closed() {
     if (run && (run.phase === 'done' || run.phase === 'long')) {
       run = undefined
+      challenge = undefined
       ++epoch
       hideRun()
       io.leave()
@@ -478,7 +614,42 @@ export function kursMode(scene: T.Scene, io: KursIO) {
   stored = withoutStale(stored, today())
   if (dueOnOpen(stored, today()) && !tuned) void send().then(() => persist())
 
+  // A "Pobij mnie" address. The run it names starts loading at once (while the start panel is still up);
+  // `start` waits for it, then goes straight to the countdown on that run's route, or says why not and
+  // leaves the game as it is. Either way the address is cleaned, so a reload starts normally.
+  function link(search: string) {
+    const beat = parseBeat(search)
+    if (beat.kind === 'none') return undefined
+    // The run to race, or the sentence that says why there is none.
+    const load = async (): Promise<GhostRun | string> => {
+      if (beat.kind !== 'id') return BEAT_BAD
+      if (!BOARD_ON) return BEAT_NO_BOARD
+      const got = await getRun(beat.id)
+      if (got.kind === 'gone') return BEAT_GONE
+      if (got.kind === 'offline' || !routes.some((r) => r.id === got.run.route)) return BEAT_OFFLINE
+      return got.run
+    }
+    const loading = load()
+    return {
+      async start() {
+        try {
+          history.replaceState(history.state, '', withoutBeat(location.href))
+        } catch {
+          // The address stays as it is; harmless.
+        }
+        const slow = setTimeout(() => io.notify('Wczytuję wyzwanie „Pobij mnie”…', 4), 700)
+        const got = await loading
+        clearTimeout(slow)
+        if (run) return
+        if (typeof got === 'string') return io.notify(got, 7)
+        challenge = got
+        begin()
+      },
+    }
+  }
+
   return {
+    link,
     open,
     stop,
     update,

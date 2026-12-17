@@ -1502,6 +1502,14 @@ nav #online::before {
   min-width: 4.4em;
   text-align: right;
 }
+#kurs-hud-ghost {
+  margin: 2px 0 0;
+  font:
+    600 17px/1.2 Barlow,
+    sans-serif;
+  color: #9fd8ff;
+  letter-spacing: 0.2px;
+}
 #kurs-hud-keys {
   display: flex;
   gap: 10px;
@@ -1612,6 +1620,35 @@ nav #online::before {
     serif;
   color: var(--gold);
   margin: -6px 0 6px;
+}
+#kurs-vs {
+  margin: 0 0 8px;
+}
+#kurs-vs b {
+  display: block;
+  font:
+    700 clamp(30px, 6vw, 40px)/1.05 Teko,
+    sans-serif;
+  letter-spacing: 0.4px;
+  color: var(--paper);
+}
+#kurs-vs[data-won='true'] b {
+  color: #6fe39a;
+}
+#kurs-vs[data-won='false'] b {
+  color: #ff9a7a;
+}
+#kurs-vs span {
+  font-size: 15px;
+  color: #9fd8ff;
+}
+#kurs-share-msg {
+  min-height: 1.3em;
+  margin-top: 8px;
+  font-size: 14px;
+  color: #d9cfb6;
+  overflow-wrap: anywhere;
+  user-select: text;
 }
 #kurs-quote {
   margin: 4px 0 6px;
