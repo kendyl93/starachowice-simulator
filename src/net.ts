@@ -1,4 +1,5 @@
 import { localMode, openLocalRoom } from './localRoom'
+import { clean, cleanName, NAME_MAX } from './names'
 import { openRoom } from './relayRoom'
 import type { Room } from './room'
 
@@ -18,17 +19,14 @@ export type Mode = 'walk' | 'scooter' | 'car'
 export type Wire = { v: 1; type: string; [key: string]: unknown }
 export type Player = { id: string; name: string; host: boolean }
 
-export const NAME_MAX = 16,
-  CHAT_MAX = 200,
+export { cleanName, NAME_MAX }
+export const CHAT_MAX = 200,
   CHAT_GAP = 1000
 const SILENCE = 5000,
   GREETING = 4000,
   CROWD = 24
 
-// Names and chat come from strangers: strip control characters, squeeze spaces, cut to length.
-const clean = (raw: unknown, max: number) =>
-  typeof raw === 'string' ? [...raw.replace(/[\p{C}\p{Z}]+/gu, ' ').trim()].slice(0, max).join('').trim() : ''
-export const cleanName = (raw: unknown) => clean(raw, NAME_MAX)
+// Chat comes from strangers too: the same cleaning as names (src/names.ts), with a longer limit.
 export const cleanText = (raw: unknown) => clean(raw, CHAT_MAX)
 
 const wire = (raw: unknown): Wire | undefined => {
