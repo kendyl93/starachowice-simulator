@@ -4,6 +4,8 @@
 // never as HTML, because the names come from other players.
 import type { CarId } from './kurs'
 import { routes } from './kurs'
+import { ghostLabel, margin } from './ghost'
+import { NOT_TODAYS } from './kursBeat'
 import type { Board, Outcome, Row } from './kursSubmit'
 import { taxis } from './taxis'
 
@@ -62,8 +64,17 @@ export type ResultInput = {
   board?: Board // read after the send, with the player's own row
   online: boolean // false in a build that never talks to the live board
   tuned?: boolean // ?tune changes the driving numbers, so the run is never sent
+  ghost?: { name: string; ms: number; own: boolean } // the run raced, when it was on screen
+  ranked?: boolean // false for a "Pobij mnie" run on a route that is not today's: shown, never sent
 }
-export type ResultView = { time: string; car: string; headline: string; lines: string[] }
+export type ResultView = {
+  time: string
+  car: string
+  headline: string
+  lines: string[]
+  // How the run went against the ghost: "Wygrałeś o 2,3 s", and whose time that was.
+  vs?: { text: string; won: boolean | undefined; who: string }
+}
 
 export function resultView({
   ms,
@@ -74,7 +85,21 @@ export function resultView({
   board,
   online,
   tuned,
+  ghost,
+  ranked = true,
 }: ResultInput): ResultView {
+  const vs = ghost && {
+    ...margin(ms, ghost.ms),
+    who: ghostLabel(ghost.name, ghost.own, formatTime(ghost.ms)),
+  }
+  if (!ranked)
+    return {
+      time: formatTime(ms),
+      car: carName(car),
+      headline: 'Przejazd ukończony',
+      lines: [NOT_TODAYS],
+      vs,
+    }
   const lines: string[] = []
   const rank = outcome?.kind === 'ok' ? outcome.rank : board?.me?.rank,
     entries = outcome?.kind === 'ok' ? outcome.entries : board?.entries
@@ -98,6 +123,7 @@ export function resultView({
     car: carName(car),
     headline: improved ? 'Nowy rekord dnia!' : 'Przejazd ukończony',
     lines,
+    vs,
   }
 }
 

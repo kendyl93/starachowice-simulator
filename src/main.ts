@@ -264,6 +264,7 @@ function init() {
     car: () => save.selected,
     nick: remembered,
   })
+  if (import.meta.env.DEV) Object.assign(window, { __kurs: kurs })
   function dialog(
     tag: string,
     title: string,
@@ -1149,6 +1150,8 @@ function init() {
   el('dialog').hidden = true
   el('loading').hidden = true
   renderScene()
+  // A "Pobij mnie" link starts loading its run now, while the start panel is up.
+  const beat = kurs.link(location.search)
   void lobby(online.join).then(({ joined, failed }) => {
     starting = false
     if (joined) {
@@ -1165,6 +1168,7 @@ function init() {
     canvas.focus()
     last = performance.now()
     if (failed) notify('Nie udało się połączyć z innymi graczami. Grasz sam.', 5)
+    void beat?.start()
   })
 }
 startCounter()

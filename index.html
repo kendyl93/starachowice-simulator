@@ -5,6 +5,13 @@
     <title>Zalew Lubianka • Starachowice</title>
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="theme-color" content="#102639" />
+    <meta property="og:type" content="website" />
+    <meta property="og:locale" content="pl_PL" />
+    <meta property="og:title" content="Pobij mnie na Kursie dnia" />
+    <meta
+      property="og:description"
+      content="Taksówka w Starachowicach: jedna trasa dziennie, tablica wyników i duch do pobicia."
+    />
   </head>
   <body>
     <canvas id="game" tabindex="0" aria-label="Gra 3D nad zalewem Lubianka"></canvas>
@@ -41,6 +48,7 @@
       <section id="kurs-hud" class="glass" hidden>
         <div class="eyebrow"><span id="kurs-hud-route"></span><b id="kurs-hud-time">0:00,0</b></div>
         <h2 id="kurs-hud-state"></h2>
+        <p id="kurs-hud-ghost" hidden></p>
         <div id="kurs-hud-keys">
           <button id="kurs-restart" type="button" tabindex="-1">Od nowa</button>
           <button id="kurs-quit" type="button" tabindex="-1">Zakończ</button>
@@ -231,6 +239,7 @@
         <div class="eyebrow"><span id="kurs-where"></span><b id="kurs-car"></b></div>
         <h2 id="kurs-title"></h2>
         <div id="kurs-time"></div>
+        <div id="kurs-vs" hidden><b id="kurs-vs-text"></b><span id="kurs-vs-who"></span></div>
         <p id="kurs-quote" hidden></p>
         <ul id="kurs-lines"></ul>
         <form id="kurs-name-form" hidden novalidate>
@@ -241,15 +250,19 @@
           </div>
           <div id="kurs-name-msg" role="status"></div>
         </form>
-        <h3>Dzisiaj</h3>
-        <ol id="kurs-board"></ol>
-        <ol id="kurs-mine" hidden></ol>
-        <div id="kurs-entries"></div>
-        <div id="kurs-yesterday" hidden></div>
+        <div id="kurs-today">
+          <h3>Dzisiaj</h3>
+          <ol id="kurs-board"></ol>
+          <ol id="kurs-mine" hidden></ol>
+          <div id="kurs-entries"></div>
+          <div id="kurs-yesterday" hidden></div>
+        </div>
         <div id="kurs-actions">
           <button id="kurs-again" type="button" class="primary">Jeszcze raz</button>
+          <button id="kurs-share" type="button" hidden>Kopiuj link</button>
           <button id="kurs-close" type="button">Zamknij</button>
         </div>
+        <div id="kurs-share-msg" role="status"></div>
       </section>
       <section id="dialog" class="glass" role="dialog" aria-modal="true" aria-labelledby="title">
         <div id="tag" class="eyebrow">Starachowice</div>

@@ -201,9 +201,16 @@ export function showCar(scene: T.Scene, p: Point, yaw: number, model: Model) {
 
 // A car somebody else is driving: its body and wheels, placed from what that player sends.
 // Wheels roll with the speed and turn with the steering.
-export function remoteCar(scene: T.Scene, color: number, model: Model = models.sedan, taxi = false) {
+export function remoteCar(
+  scene: T.Scene,
+  color: number,
+  model: Model = models.sedan,
+  taxi = false,
+  ghost = false,
+) {
   const body = rig(scene, model, color)
   if (taxi) body.g.add(taxiSign(model.roof))
+  const faded = ghost ? fade(body.g) : []
   return {
     place(p: Point, yaw: number, floor: number, speed: number, steer: number, dt: number) {
       settle(body.g, p, yaw, floor)
@@ -216,8 +223,29 @@ export function remoteCar(scene: T.Scene, color: number, model: Model = models.s
     remove() {
       scene.remove(body.g)
       body.paint.dispose()
+      for (const m of faded) m.dispose()
     },
   }
+}
+// A see-through copy of every material in `g` (the trim material is shared with solid cars, so it is
+// cloned, never changed), and no shadow: a ghost is a mark on the road, not a car.
+function fade(g: T.Object3D, opacity = 0.5) {
+  const copies = new Map<T.Material, T.Material>()
+  g.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return
+    o.castShadow = o.receiveShadow = false
+    let m = copies.get(o.material)
+    if (!m) {
+      m = o.material.clone() as T.Material
+      m.transparent = true
+      m.opacity = opacity
+      m.depthWrite = false
+      if (m instanceof T.MeshStandardMaterial) m.emissive.setHex(0x3d7fb8)
+      copies.set(o.material, m)
+    }
+    o.material = m
+  })
+  return [...copies.values()]
 }
 // Steering angle that turns a car doing `speed` at `yawRate`, within the lock the player's car has.
 export const steering = (speed: number, yawRate: number) =>
