@@ -242,6 +242,7 @@ function init() {
         park(START, taxiSpot.yaw, land(START))
       }
       height = vY = speed = 0
+      updateTraffic.clear(START, 16)
       car.enterCab(taxis[save.selected].model, { p: START, yaw: taxiSpot.yaw })
       position = car.at()
       floor = car.floor()

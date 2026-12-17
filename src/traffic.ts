@@ -813,5 +813,10 @@ export function traffic(scene: T.Scene) {
     extend(c)
     return true
   }
-  return Object.assign(update, { near, blocks, nearby, snapshot, follow })
+  // Takes every car within `r` of `p` off the road, so a car placed there is not boxed in. The fleet
+  // refills itself, and never closer than 30 m to the player.
+  function clear(p: Point, r: number) {
+    for (let i = cars.length - 1; i >= 0; i--) if (distance([cars[i].x, cars[i].z], p) < r) drop(i)
+  }
+  return Object.assign(update, { near, blocks, nearby, snapshot, follow, clear })
 }
