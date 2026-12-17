@@ -40,7 +40,7 @@ Phone check on real devices (under 10 s to drive, 30+ fps), CC0 cars, tuning pan
 - **Saving:** złoty and owned cars in the browser (`localStorage`), one save per site so `/` and `/v3/` do not share.
 - **Multiplayer:** each player's world has its own parked cars, so nobody can take your taxi. Other players see your real model, yellow with the TAXI sign.
 
-**Built (stage 1a).** The save lives in `src/save.ts`, under a key that includes the deploy base. `?cash=3000` sets the złoty for testing and is removed from the address; take it out before leaderboards exist. The Komis geometry is derived from the building's wall facing the nearest street (`src/komis.ts`), and its panel is `src/shop.ts`. Kup also selects the car, and Kup or Wybierz parks it in front of the Komis straight away, no reload; after a reload the chosen taxi waits at Wysockiego again (positions are not saved). Other players learn your car from `carModel` and `taxi` on the `pose` message; older clients ignore both, and a missing `carModel` means a sedan.
+**Built (stage 1a).** The save lives in `src/save.ts`, under a key that includes the deploy base. `?cash=3000` sets the złoty for testing and is removed from the address; it is dev-only since stage 1b PR 1 (see "Stage 1b design"). The Komis geometry is derived from the building's wall facing the nearest street (`src/komis.ts`), and its panel is `src/shop.ts`. Kup also selects the car, and Kup or Wybierz parks it in front of the Komis straight away, no reload; after a reload the chosen taxi waits at Wysockiego again (positions are not saved). Other players learn your car from `carModel` and `taxi` on the `pose` message; older clients ignore both, and a missing `carModel` means a sedan.
 
 ### Phone controls (agreed 2026-12-16)
 
@@ -68,6 +68,67 @@ Leaderboards, ghosts, "Pobij mnie" links, the pre-launch list, then posts in 2�
 
 **Gate (2 weeks after posting):** 300+ players, 15%+ return on another day, median session 5+ minutes. Pass → stage 2 (live rivals, private rooms, Maluch, more jobs). Fail → stop, or move to a fictional town.
 
+**Order changed on 2026-12-17.** The owner decided to build 1b competition now, before the friends test. The friends test (gate under Stage 1a) therefore runs with leaderboards included. Both gates stay; the 1b gate moves later and is measured by the counter below.
+
+### Stage 1b design: Kurs dnia (agreed 2026-12-17)
+
+Settled in a design session with the owner. Smallest version that makes people come back; each line below is a decision, not an option.
+
+**What is ranked**
+- **Kurs dnia:** one route a day, the same for everyone. The day runs midnight to midnight, Warsaw time. The server's clock decides the day and rejects a run for any other route.
+- **Route:** always starts at Wysockiego (`estateStart`). The destination rotates by date through 7 routes (a weekly rhythm, short on weekdays, long at the weekend; changed from "5 taxi places" by the owner on 2026-12-17, because Wysockiego is the start and Lelewela is only 145 m away). The route comes from the date alone; the server picks nothing.
+- **Run:** the player is placed in their chosen taxi at the start with a 3-2-1 countdown. No passenger, no fare, no tip, no złoty. Unlimited tries; the best time counts. Traffic is random (`Math.random` in `src/traffic.ts`), so retries even out luck.
+- **Cars:** one board for all cars, with the car shown next to each time. Faster cars win, which gives the shop a reason to exist. Boosts (Kawa, Drożdżówka) change tips and par only, so they can never change a ranked time.
+- **Board:** today's top 10, the player's own row, and yesterday's winner on one line. One row per player per day.
+- **Parked:** weekly "Taksówkarz tygodnia", all-time board, per-car boards, live rivals.
+
+**Piotr, the way in**
+- A new NPC, Piotr, sits on a bench in front of the building next to Kamil's shop on Lelewela (`bench` per stair in `src/lelewela.ts`, the two nearest Kamil are about 9 m away, one on each side). The owner said "left of the shop"; PR 2 places him and sends a screenshot for the owner to confirm, and the other bench is a one-line swap.
+- He is the only place to start a Kurs dnia (E to talk, like Kamil). He is marked on the radar and the map and gets a first-visit hint. There is no start-menu shortcut: his bench is about 145 m from the spawn. If the counter shows many first visitors never start a run, add a shortcut later.
+- A "Pobij mnie" link skips Piotr and goes straight to the countdown.
+- **Personality:** a young, car-obsessed lad. He knows everything about mechanics and loves any car, but he is not clever and speaks rough, broken Polish with no schooling: wrong words for parts, sentences that trail off. He is invented, not based on a real person. Catchphrases from the owner: "Panie kochany", "na chłopski rozum", "Faceta to musi być czuć", "A iiidź Pan". The owner may remember more before PR 2. Piotr reads out yesterday's winner and the player's best.
+- **Voice:** voiced now with the current pipeline (`docs/voices.md`: a new `CAST` entry and a new `people` entry in `src/actors.ts`; "iiidź" needs a spoken form in `SAY`). He joins the pre-launch re-voice list.
+
+**Server (Cloudflare, same Worker as the relay)**
+- **Where:** a second Durable Object (`Board`) with SQLite storage in the existing Worker. KV is slow to update and wrong for a live ranking; D1 is a separate database for no gain.
+- **Cost:** $0. The free plan has SQLite Durable Objects with 100,000 requests a day, 100,000 database writes a day and 10 ms CPU per request (checked 2026-12-17). 300 players a day is about 5% of the request limit, and the path check takes about 1 ms. If a spike passes the limit, the paid plan is about $5 a month. Multiplayer messages already count on the same Worker.
+- **Existing relay:** one Durable Object `Room`, one room per path (`/v1`, `/v2`), origin allowlist (the live GitHub Pages site, localhost, `null`), client ids made by the client and trusted. The board endpoints are plain HTTP on the same Worker with the same origin allowlist. The origin check is a speed bump, not security.
+- **Identity:** no accounts. The first finished run creates a random player id kept in `localStorage` next to the save. Clearing browser data makes a new player. The board has one row per id per day.
+- **Names:** typed by the player, no filter (owner's decision; the risk of a rude name in a Facebook-group launch is accepted). Names go through the existing `cleanName` (control characters stripped, 16 characters) and are always shown as plain text, never as HTML. One way for the owner to delete a row by hand (a Worker command).
+- **Cheat check:** the client records its path at 4 samples a second (x, z, heading) and sends it with the claimed car and time. The server checks: the path starts at the start spot and ends in the destination zone; speed between samples never passes the claimed car's top speed; the duration equals the claimed time. A full replay is not possible (random traffic, driving runs in the browser). A forged plausible path can still get through; the ghost makes an absurd one visible. Removing `?cash` stops honest players stumbling on a free sports car; it is not security, because `localStorage` can be edited.
+- **Limits:** a path over about 8 KB is rejected, and submissions have a rate limit per player id.
+- **Failure:** if a submit fails, the run stays in the save and is retried the next time the game opens, the same day. The game itself never depends on the server.
+- **Retention:** each player's best path per day, and the board rows, are kept 7 days, then deleted. A path is about 3 KB (4 samples a second over about 90 s), so about 1 MB a day at 300 players.
+- **`?cash`:** works in dev builds only (`import.meta.env.DEV`). `?errand` stays: it cannot change a Kurs dnia time.
+
+**Ghosts and "Pobij mnie"**
+- **Ghost:** you race the player just above your best time. At #1 you race your own previous best. With no time yet, no ghost on the first run.
+- **Link:** `/v3/?beat=<short run id>`. The id names the sharer's best run of that day. It holds no personal data, only a nickname and a time. It works for 7 days. The friend plays that route with that ghost and a banner "Pobij Kasię: 1:12,4", and finishes with "Wygrałeś o 2,3 s" or "Brakło 0,8 s". The friend's time goes on the board only if that route is today's route.
+- **Sharing on a phone:** the Web Share API (the phone's own sheet: Messenger, Facebook, SMS, WhatsApp). On desktop, "Kopiuj link".
+- **Preview:** one fixed card ("Pobij mnie na Kursie dnia"). A per-link picture needs the Worker to serve HTML; not in the first version.
+
+**Counter (anonymous, no cookies, no id ever sent)**
+- The device keeps three small flags in `localStorage`: first-seen day, whether its return was already reported, last-visit day. No identifier.
+- **new:** one ping per device, ever, on first load. The sum is "players" (gate: 300+).
+- **return:** one ping per device, ever, the first time it comes back on a later day. return ÷ new is the return rate (gate: 15%+).
+- **visit:** one ping per device per day, for players per day.
+- **session:** active seconds on the page (hidden time excluded), sent when the page is hidden or closed. The server keeps a histogram in 10-second buckets, which gives the median (gate: 5+ minutes). **Session rules (settled in PR 1, tested in `src/counter.test.ts`):** the clock runs only while the page is visible, and at most 15 s counts between two clock reads, so a laptop asleep with the tab open does not log hours. A phone may never run code again once a page is hidden, so a report goes out at every hide, not only at the end. Hidden for up to 5 minutes (Messenger, a call, a lock screen) does not end the session: when the player hides again, the new report carries the earlier length (`was`) and the server moves the session from the old bucket to the new one, so it is counted once. Hidden for longer than 5 minutes ends it; the next show starts a new session from zero. Under 3 seconds of play is not a session. Dev servers never ping the live relay, and a browser with `localStorage` blocked sends no new / return / visit pings (it could not be told from a new player), only sessions.
+- The server stores only sums. Clearing browser data or using private mode counts as a new player; accepted.
+
+**Built (PR 1, server).** The code is `src/kurs.ts` (route table, day, path codec, cheat check; imported by the game and the Worker), `src/counts.ts` and `src/counter.ts` (counter), `relay/src/board.ts` (the `Board` Durable Object's storage and HTTP) and `relay/README.md` (endpoints, deploy, the owner's commands). What PR 2 and 3 need to know:
+- **Routes:** `routeOn(day)` is the date's day number modulo the length of the table in `src/kurs.ts`: 7 routes, so each falls on a fixed weekday. Road distance from the start: Thursday Galaktyka 2 (620 m), Friday Zapora (1.6 km, the dam bus stop), Saturday Lubianka (2.4 km), Sunday Brzeg zalewu (2.1 km, a road end 20 m from the lake), Monday Kościół MBNP (300 m), Tuesday Poczta Polska (470 m), Wednesday Smugowa (1.1 km). The owner asked for short, medium and long routes, lakeside ones included, and nothing too short (Lelewela, 145 m, is left out). Every end was checked against the game's collision and road graph (`kurs.test.ts`). The names and spots are a first pick for the owner to review. Append new routes only; inserting or reordering changes which route a date gets. A run is accepted for today's route, or for yesterday's in the first 10 minutes after midnight (filed under yesterday).
+- **What the client sends** to `POST /board/submit`: `{ player, name, car, route, ms, path }`. `player` is the random id (8–40 characters of `A-Za-z0-9_-`, for example `crypto.randomUUID()`); `car` is a taxi id (`sedan`, `city`, `suv`, `sports`); `route` is the route id; `ms` is the whole-millisecond time. `path` comes from `encodePath` in `src/kurs.ts`: samples at 0, 250, 500 ... ms from "go", plus one last sample at the finish instant. The server checks that the last gap contains `ms`.
+- **Run mode must follow the checks:** start within 5 m of Wysockiego, finish within 7.5 m of the destination (the in-game zone is 6.5 m), and never move faster than the car's top speed between samples. `unstick()` in `src/car.ts` teleports the car, which the speed check rejects, so the run mode must not call it (offer a restart instead). A run longer than about 5 minutes does not fit the 8 KB limit.
+- **Submit only a new best** (the server keeps the best anyway); on 429 wait `Retry-After`; on 422 `wrong-route` the day changed, so drop the run. The row keeps one id per player per day, so a `?beat=` link follows the sharer's current best.
+- **Not built:** a per-IP limit (carrier networks share addresses, so it would punish launch-day players) and any name filter.
+
+**PRs** (one thread and one named worktree each; only one has open questions at a time)
+1. **Server, about 1–2 hours of agent time.** The `Board` Durable Object, the submit endpoint with the path checks, the board read, the counter endpoints and client pings, the rate limit, the delete-a-row command, `?cash` dev-only. Testable with `curl` alone. The owner deploys with their own Cloudflare login.
+2. **Kurs dnia in the game, about 3 hours.** Piotr (bench, personality, voice, radar and map marker, first-visit hint), the run (countdown, start and finish zones, daily route by date, 4 Hz path recording), the result screen with the board, name entry and submit, retry on next open.
+3. **Ghosts and Pobij mnie, about 1–2 hours.** Ghost playback of the player above you, `?beat=` links, the Web Share button and the result banner.
+
+Order: 1, then 2, then 3. Cost in money is $0 apart from the owner's time; voice rendering runs locally.
+
 ## Pre-launch list (before any public post)
 
 - Kamil is based on a real person: ask him for permission. If he says no, rename him, move him off the exact address and tone down the lisp.
@@ -77,3 +138,6 @@ Leaderboards, ghosts, "Pobij mnie" links, the pre-launch list, then posts in 2�
 - Rename real brands (Żabka, Carrefour, Rossmann and others) to fictional ones. Streets, buildings and landmarks stay.
 - Add a credits screen (OSM, car pack, voices).
 - Decide on the public multiplayer room: anyone from the post can join, and the relay trusts client IDs.
+- Re-voice Piotr with a consenting local, together with the other 9 characters.
+- Rude names: the board has no name filter (accepted on 2026-12-17). Re-check this before the first post; the owner can delete a row by hand.
+- Add one line about the anonymous counter to the credits screen (what it counts, that it stores no id).

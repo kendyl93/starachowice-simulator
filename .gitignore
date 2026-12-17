@@ -6,3 +6,5 @@ dist/
 scripts/voices/.cache
 .venv-voices
 __pycache__/
+.dev.vars
+.wrangler/

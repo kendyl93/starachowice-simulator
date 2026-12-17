@@ -5,6 +5,7 @@ import { effectivePar, finishRide, tipFor } from './boosts'
 import { fare as fareFor, par as parFor } from './fares'
 import { angle, canMove, distance, estateStart, land, map, offset, type Point } from './geo'
 import { kamil } from './kamil'
+import { spots } from './kurs'
 import { nextGoal, persist, prices, save } from './save'
 import type { speech, Speaker } from './speech'
 import { taxis } from './taxis'
@@ -12,19 +13,23 @@ import { taxis } from './taxis'
 type Place = { name: string; at: Point; ask: string }
 // Real places on the map, each right on a street a car can reach.
 const places: Place[] = [
-  { name: 'Lelewela', at: [1226, -947], ask: 'Na Lelewela, pod blok! Tylko bez szaleństw na zakrętach.' },
+  { name: 'Lelewela', at: spots.lelewela, ask: 'Na Lelewela, pod blok! Tylko bez szaleństw na zakrętach.' },
   {
     name: 'Wysockiego',
     at: estateStart,
     ask: 'Na Wysockiego, proszę! Zakupy ciążą, a to dopiero poniedziałek.',
   },
-  { name: 'Galaktyka 2', at: [1002, -1169], ask: 'Na Prądzyńskiego, pod Galaktykę! Pizza sama się nie zje.' },
+  {
+    name: 'Galaktyka 2',
+    at: spots.galaktyka,
+    ask: 'Na Prądzyńskiego, pod Galaktykę! Pizza sama się nie zje.',
+  },
   {
     name: 'Kościół MBNP',
-    at: [971, -970],
+    at: spots.kosciol,
     ask: 'Pod kościół Matki Bożej, na Jana Pawła. Zdążę przed dzwonami?',
   },
-  { name: 'Lubianka', at: [-197.6, -94], ask: 'Nad Lubiankę, do budek z frytkami! Daleko, ale warto.' },
+  { name: 'Lubianka', at: spots.lubianka, ask: 'Nad Lubiankę, do budek z frytkami! Daleko, ale warto.' },
 ]
 // Residents who can hail a cab: Mirek, Zbyszek, Ola, Heniek, Basia, Bartek, Jadzia. Kamil has no voice yet.
 const riders = [1, 2, 3, 4, 5, 6, 7]

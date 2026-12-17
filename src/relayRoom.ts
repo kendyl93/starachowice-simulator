@@ -1,10 +1,10 @@
+import { RELAY } from './relayUrl'
 import type { Room } from './room'
 
 // The room, over one WebSocket to the relay in relay/ (a Cloudflare Worker). The relay picks the
 // host and passes messages along, so players connect from any network, and a host that vanishes
 // is replaced as soon as the relay notices. Frames are described in relay/src/index.ts.
-// `VITE_RELAY_URL=ws://localhost:8787/v1` points a dev build at `npm run dev` in relay/.
-const RELAY = import.meta.env.VITE_RELAY_URL || 'wss://lubianka-relay.lubianka-relay.workers.dev/v1'
+// The address is in relayUrl.ts.
 
 const PING = 3000,
   SILENT = 10_000, // no frame for this long, pongs included, means the socket is dead

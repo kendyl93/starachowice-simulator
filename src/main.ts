@@ -27,6 +27,7 @@ import {
   woodenDeck,
   type Point,
 } from './geo'
+import { startCounter } from './counter'
 import { kamil } from './kamil'
 import { kamilShop } from './kamilShop'
 import { komis } from './komis'
@@ -1077,6 +1078,7 @@ function init() {
     if (failed) notify('Nie udało się połączyć z innymi graczami. Grasz sam.', 5)
   })
 }
+startCounter()
 document.fonts.ready.then(init).catch((error) => {
   el('loading').textContent = 'Nie udało się uruchomić gry. Sprawdź obsługę WebGL 2 w przeglądarce.'
   console.error(error)
