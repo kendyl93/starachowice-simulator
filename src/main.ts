@@ -4,7 +4,7 @@ import { character, people, scooter } from './actors'
 import { group } from './art'
 import { gameAudio } from './audio'
 import { belfry } from './bells'
-import { cars, fling, fly, gap, KNOCK, type Fling } from './car'
+import { cars, fling, fly, gap, KNOCK, taxiSpot, type Fling } from './car'
 import { modelName } from './carModels'
 import { sunlight } from './environment'
 import {
@@ -21,6 +21,7 @@ import {
   lowerY,
   offset,
   route,
+  seats,
   solid,
   start,
   upperY,
@@ -30,13 +31,17 @@ import {
 import { startCounter } from './counter'
 import { kamil } from './kamil'
 import { kamilShop } from './kamilShop'
+import { kursMode } from './kursMode'
+import { piotr, sit } from './piotr'
+import { START } from './kurs'
 import { komis } from './komis'
-import { lobby } from './lobby'
+import { lobby, remembered } from './lobby'
 import { multiplayer } from './multiplayer'
 import { pedestrians } from './pedestrians'
 import { pocketHud } from './pocket'
 import { POCKET } from './boosts'
 import { destinations, radar } from './radar'
+import { save } from './save'
 import { shop } from './shop'
 import { taxis } from './taxis'
 import { passersby, speech } from './speech'
@@ -78,8 +83,15 @@ function init() {
   scene.add(sun, sun.target)
   const online = multiplayer(scene)
   const updateWorld = world(scene)
+  // Piotr sits on the real bench, now that Lelewela is built.
+  const piotrIndex = people.findIndex((p) => p.name === 'Piotr')
+  if (sit(seats)) {
+    people[piotrIndex].pos = piotr.at
+    people[piotrIndex].floor = land(piotr.at)
+  }
   const updateTraffic = traffic(scene)
   const car = cars(scene, audio)
+  if (import.meta.env.DEV) Object.assign(window, { __car: car })
   const store = shop((id) => car.setCab(taxis[id].model, komis.parking))
   const kamilIndex = people.findIndex((p) => p.name === 'Kamil')
   const kamilStore = kamilShop((line) => audio.speak(line, kamilIndex))
@@ -114,7 +126,7 @@ function init() {
     return m
   }
   const npcs = people.map(({ name }, i) => {
-    marker(name, i === 0)
+    marker(name, i === 0 || i === piotrIndex)
     return character(scene, i)
   })
   const targetMarker = marker('', true)
@@ -161,7 +173,8 @@ function init() {
   const visits = people.map(() => 0)
   park(position, yaw, floor)
   const racing = () => stage >= 0
-  const goal = () => cab.target() ?? (racing() ? route[stage] : stage === ready ? people[0].pos : null)
+  const goal = () =>
+    cab.target() ?? kurs.target() ?? (racing() ? route[stage] : stage === ready ? people[0].pos : null)
   const nearest = () =>
     car.driving()
       ? -1
@@ -173,14 +186,16 @@ function init() {
     warning = message
     warnUntil = elapsed + seconds
   }
+  // The panels that share the overlay with the dialog; one is open at a time.
+  const panels = ['shop', 'kamil', 'piotr', 'kurs-result']
   function close() {
     audio.stopSpeech()
     overlay.hidden = true
-    el('shop').hidden = true
-    el('kamil').hidden = true
+    for (const id of panels) el(id).hidden = true
     el('dialog').hidden = false
     canvas.focus()
     keys.clear()
+    kurs.closed()
   }
   // Everything that runs in the world goes quiet while a panel is open.
   function halt() {
@@ -209,7 +224,46 @@ function init() {
     el('kamil-close').focus()
   }
   el('kamil-close').onclick = close
+  function openPanel(id: string, focus: string) {
+    halt()
+    for (const p of panels) el(p).hidden = p !== id
+    el('dialog').hidden = true
+    overlay.hidden = false
+    el(focus).focus()
+  }
   const pocket = pocketHud(notify, () => !overlay.hidden || !atlas.hidden)
+  // Kurs dnia: Piotr's offer, the run and the board. The taxi is put on the start line and entered here.
+  const kurs = kursMode(scene, {
+    say: (line) => audio.speak(line, piotrIndex),
+    ping: (freq, volume) => audio.ping(freq, volume),
+    place() {
+      if (riding) {
+        riding = false
+        park(START, taxiSpot.yaw, land(START))
+      }
+      height = vY = speed = 0
+      car.enterCab(taxis[save.selected].model, { p: START, yaw: taxiSpot.yaw })
+      position = car.at()
+      floor = car.floor()
+      yaw = facing = car.yaw()
+      pitch = initialPitch
+      lastMap = -1
+      audio.radio(true)
+    },
+    leave() {
+      const door = car.driving() ? car.exit(true) : undefined
+      if (!door) return
+      position = door
+      floor = elevation(door, floor)
+      speed = 0
+      audio.radio(false)
+    },
+    open: openPanel,
+    close,
+    notify,
+    car: () => save.selected,
+    nick: remembered,
+  })
   function dialog(
     tag: string,
     title: string,
@@ -235,6 +289,7 @@ function init() {
   }
   function reset(again = false) {
     cab.stop()
+    kurs.stop()
     car.exit(true)
     stage = ready
     position = again ? [...start] : [...estateStart]
@@ -291,8 +346,9 @@ function init() {
       online.closeChat()
       el('legend-players').hidden = !online.active()
       audio.silence()
-      for (const b of el('destinations').querySelectorAll('button')) b.disabled = racing()
-      el('guide').textContent = racing()
+      const travelLocked = racing() || kurs.busy()
+      for (const b of el('destinations').querySelectorAll('button')) b.disabled = travelLocked
+      el('guide').textContent = travelLocked
         ? 'Dokończ wyścig, aby skorzystać z szybkiej podróży.'
         : 'Jedź niebieską trasą przez Żytnią albo wybierz miejsce z listy. G oznacza gastronomię.'
       drawMap(position, yaw, goal(), stage, online.positions(), car.cab())
@@ -304,7 +360,7 @@ function init() {
     const b = document.createElement('button')
     b.textContent = d.name
     b.onclick = () => {
-      if (racing()) return
+      if (racing() || kurs.busy()) return
       if (!canMove(d.point)) {
         el('guide').textContent = 'Miejsce niedostępne. Wybierz inny przystanek.'
         return
@@ -325,6 +381,7 @@ function init() {
     const i = nearest()
     if (i < 0) return
     const npc = people[i]
+    if (i === piotrIndex) return kurs.open()
     if (i === 0 && stage === ready) {
       dialog(
         'Wyścig z panią Krysią',
@@ -386,7 +443,18 @@ function init() {
     !riding && !racing() && !height && !car.driving() ? car.near(position, floor) : undefined
   const atKomis = () => !riding && !racing() && !height && !car.driving() && komis.near(position)
   const atKamil = () => !riding && !racing() && !height && !car.driving() && kamil.near(position, floor)
+  const atPiotr = () =>
+    !riding &&
+    !racing() &&
+    !height &&
+    !car.driving() &&
+    piotr.near(position) &&
+    Math.abs(people[piotrIndex].floor - floor) < 1.9
   function use() {
+    if (kurs.active())
+      return notify(
+        touch ? 'Kurs dnia: Od nowa lub Zakończ u góry' : 'Kurs dnia: Backspace – od nowa, Esc – przerwij',
+      )
     if (car.driving()) {
       if (Math.abs(car.speed()) > 2.5) return notify('Zatrzymaj auto, żeby wysiąść')
       const door = car.exit()
@@ -398,7 +466,8 @@ function init() {
       return audio.ping(410)
     }
     const spot = enterable()
-    if (!spot) return atKomis() ? openShop() : atKamil() ? openKamil() : toggleRide()
+    if (!spot)
+      return atKomis() ? openShop() : atKamil() ? openKamil() : atPiotr() ? kurs.open() : toggleRide()
     car.enter(spot)
     position = car.at()
     floor = car.floor()
@@ -414,7 +483,8 @@ function init() {
     )
   }
   function unstick() {
-    if (!car.driving()) return
+    // A run is never moved by hand: the server would see the jump. The player restarts it instead.
+    if (!car.driving() || kurs.active()) return
     if (!car.unstick())
       return notify(
         Math.abs(car.speed()) > 2 ? 'Zwolnij, żeby ustawić auto na drodze' : 'Brak wolnego miejsca na drodze',
@@ -494,6 +564,11 @@ function init() {
       }
       return
     }
+    if (e.code === 'Backspace' && kurs.active()) {
+      e.preventDefault()
+      if (!e.repeat) kurs.restart()
+      return
+    }
     if (e.code === 'Space' || e.code.startsWith('Arrow')) e.preventDefault()
     keys.add(e.code)
     if (e.repeat) return
@@ -502,7 +577,10 @@ function init() {
     if (e.code === 'KeyE') use()
     if (/^Digit[1-9]$/.test(e.code) && Number(e.code.slice(5)) <= POCKET)
       pocket.use(Number(e.code.slice(5)) - 1)
-    if (e.code === 'KeyR') car.stuck() ? unstick() : tune()
+    if (e.code === 'KeyR') {
+      if (kurs.active() && car.stuck()) notify('Kurs dnia: Backspace – od nowa')
+      else car.stuck() ? unstick() : tune()
+    }
     if (e.code === 'Space' && height === 0 && !car.driving()) {
       vY = 5.6
       audio.ping(350)
@@ -748,8 +826,10 @@ function init() {
       if (thrown.rest && Math.abs(ride.rotation.z) < 0.01) thrown = undefined
     }
     if (car.driving()) {
-      const steer = stripPointer >= 0 ? wheelSteer : x
-      const travelled = car.drive(dt, z, steer, keys.has('Space'), kick)
+      // On the line the car is held while the numbers count down.
+      const held = kurs.frozen()
+      const steer = held ? 0 : stripPointer >= 0 ? wheelSteer : x
+      const travelled = car.drive(dt, held ? 0 : z, steer, held || keys.has('Space'), kick)
       position = car.at()
       floor = car.floor()
       speed = car.speed()
@@ -866,21 +946,26 @@ function init() {
       root.position.set(p[0], people[i].floor + 0.03, p[1])
       root.rotation.y = yaw
       life.tip(i, root)
-      animate(elapsed, step, stride)
+      animate(elapsed, step, stride, false, false, !!people[i].seated)
       label(
         markers[i],
         p,
         people[i].floor + 1.97,
         root.visible &&
-          (i === 0 ? stage === ready || distance(position, p) < 12 : distance(position, p) < 10),
+          (i === 0
+            ? stage === ready || distance(position, p) < 12
+            : distance(position, p) < (i === piotrIndex ? 40 : 10)),
       )
     })
-    if (car.inCab() !== cab.active()) {
-      if (car.inCab()) cab.start(position)
+    // In a Kurs dnia run the taxi is only a car: no passenger, no fare.
+    const job = car.inCab() && !kurs.busy()
+    if (job !== cab.active()) {
+      if (job) cab.start(position)
       else cab.stop()
     }
     pocket.update(cab.active())
     cab.update({ pos: position, floor, speed, yaw, carYaw: car.yaw(), camera, t: elapsed }, frameDt)
+    kurs.update({ pos: position, yaw, carYaw: car.yaw(), camera, t: elapsed }, frameDt)
     const parkedCab = car.cab()
     if (parkedCab) label(cabMarker, parkedCab, land(parkedCab) + 2.9, distance(position, parkedCab) > 4)
     else cabMarker.hidden = true
@@ -945,7 +1030,7 @@ function init() {
     // The panel only shows the Krysia race: offered at the lake, running, or just finished.
     const finished = stage === done && elapsed - finishTime <= 6
     el('quest').hidden =
-      cab.active() || !(racing() || finished || (stage === ready && area === 'Zalew Lubianka'))
+      cab.active() || kurs.busy() || !(racing() || finished || (stage === ready && area === 'Zalew Lubianka'))
     if (previousDistrict !== area) {
       document.querySelector('h1')!.textContent = area
       previousDistrict = area
@@ -978,6 +1063,7 @@ function init() {
       document.querySelector('time')!.textContent =
         `${String(Math.floor(minutes / 60)).padStart(2, '0')}:${String(minutes % 60).padStart(2, '0')}`
     }
+    kurs.near(position, !riding && !car.driving())
     const i = nearest(),
       spot = i < 0 && enterable(),
       shopDoor = i < 0 && !spot && atKomis(),
@@ -988,6 +1074,7 @@ function init() {
       notice.innerHTML =
         '<span><kbd>E</kbd> Sklep u Kamila</span>' +
         (i >= 0 ? `<span class="alt"><kbd>F</kbd> Rozmawiaj • ${people[i].name}</span>` : '')
+    else if (i === piotrIndex) notice.innerHTML = '<kbd>E</kbd> Kurs dnia • Piotr'
     else if (i >= 0) notice.innerHTML = `<kbd>F</kbd> Rozmawiaj • ${people[i].name}`
     else if (spot) notice.innerHTML = '<kbd>E</kbd> Wsiądź • samochód'
     else if (shopDoor) notice.innerHTML = '<kbd>E</kbd> Wejdź • Komis'
@@ -1030,12 +1117,14 @@ function init() {
             ? 'Wejdź do Komisu'
             : kamilDoor
               ? 'Sklep u Kamila'
-              : 'Hulajnoga'
+              : i === piotrIndex
+                ? 'Kurs dnia'
+                : 'Hulajnoga'
     if (el('rideBtn').textContent !== ride) el('rideBtn').textContent = ride
     // On a phone the button waits until the car has really jammed and stays until it moves again.
     if (car.stuck()) stuckShown = true
     if (!driving || Math.abs(speed) > 2) stuckShown = false
-    el('unstick').hidden = touch ? !stuckShown : !driving || Math.abs(speed) > 2
+    el('unstick').hidden = kurs.busy() || (touch ? !stuckShown : !driving || Math.abs(speed) > 2)
     el('space').textContent = driving ? 'Ręczny' : 'Skok'
   }
   let last = performance.now()

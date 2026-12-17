@@ -373,6 +373,16 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     place(cab)
   }
 
+  // Kurs dnia: the player's taxi, this body, set down at `to` and entered, whatever the player was
+  // driving or wherever the taxi was left. False when this world has no taxi.
+  function enterCab(model: Model, to: { p: Point; yaw: number }) {
+    if (!cab) return false
+    if (spot) exit(true)
+    setCab(model, to)
+    enter(cab)
+    return true
+  }
+
   function blocked(p: Point, yaw: number, margin = 1, floor = c.floor) {
     let n = 0
     for (const [x, z] of outline) {
@@ -534,6 +544,15 @@ export function cars(scene: T.Scene, audio: ReturnType<typeof gameAudio>) {
     near,
     cab: () => (cab && cab !== spot ? cab.p : null),
     setCab,
+    enterCab,
+    // Dev builds only: lets a browser test drive a run along a line (never reaches a release build).
+    ...(import.meta.env.DEV
+      ? {
+          debugTo(p: Point) {
+            ;[c.x, c.z] = p
+          },
+        }
+      : {}),
     model: () => spot?.model,
     kind: () => (spot ? carKinds.indexOf(kind) : -1),
     inCab: () => !!cab && cab === spot,

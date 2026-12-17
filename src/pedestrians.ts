@@ -18,6 +18,7 @@ import {
   woodenDeck,
   type Point,
 } from './geo'
+import { piotr, taken } from './piotr'
 import type { Speaker, speech } from './speech'
 import { otherVoice } from './voices'
 import type { Pose, traffic } from './traffic'
@@ -383,9 +384,11 @@ export function pedestrians(
   busy: () => boolean,
 ) {
   const { nodes, links } = graph()
-  const slots: Slot[] = seats.flatMap(({ p, yaw }) =>
-    [-0.42, 0.42].map((x) => ({ p: offset(p, yaw, x, 0), front: offset(p, yaw, x, 0.85), yaw })),
-  )
+  const slots: Slot[] = seats
+    .flatMap(({ p, yaw }) =>
+      [-0.42, 0.42].map((x) => ({ p: offset(p, yaw, x, 0), front: offset(p, yaw, x, 0.85), yaw })),
+    )
+    .filter((s) => !taken(s.p))
   const walkers: Walker[] = [],
     pool: Model[] = []
   const homes = people.map((r) => ({
@@ -460,7 +463,7 @@ export function pedestrians(
       } else if (r) w.pos = r
     }
     homes.forEach((h, i) => {
-      if (!i || h.knock) return
+      if (!i || h.knock || people[i].seated) return
       const r = hit(h.p, 'r' + i)
       if (r && 'f' in r) [h.knock, h.back] = [r, [r.from, people[i].pos]]
       else if (r) h.p = r
@@ -470,7 +473,7 @@ export function pedestrians(
   // Who a car touches now, without moving anyone: what a window that is not the keeper reports.
   function hits(c: Pose) {
     const refs = walkers.filter((w) => !w.tilt && gap(c, w.pos) <= 0.3).map((w) => 'w' + w.id)
-    homes.forEach((h, i) => i && !h.tilt && gap(c, h.p) <= 0.3 && refs.push('r' + i))
+    homes.forEach((h, i) => i && !people[i].seated && !h.tilt && gap(c, h.p) <= 0.3 && refs.push('r' + i))
     return refs
   }
   // Advance a knocked body; true once it is back on its feet.
@@ -759,6 +762,7 @@ export function pedestrians(
           (r, i) =>
             i > 0 &&
             !('shouts' in r) &&
+            !r.seated &&
             now > homes[i].free &&
             distance(homes[i].p, a.pos) < 3 &&
             Math.abs(r.floor - a.floor) < 1.5 &&
@@ -780,6 +784,12 @@ export function pedestrians(
       if (!i) {
         h.p = r.pos
         h.yaw = angle(r.pos, player)
+        return
+      }
+      // Piotr sits where he is, facing the way the bench does.
+      if (r.seated) {
+        h.p = r.pos
+        h.yaw = piotr.yaw
         return
       }
       if (!keep) return

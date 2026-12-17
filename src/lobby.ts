@@ -5,7 +5,7 @@ import { cleanName } from './net'
 const KEY = 'starachowice:name'
 const el = (id: string) => document.getElementById(id)!
 // Private windows and file:// pages may refuse storage; the game works without it.
-const remembered = () => {
+export const remembered = () => {
   try {
     return localStorage.getItem(KEY) ?? ''
   } catch {
