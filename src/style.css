@@ -1471,3 +1471,270 @@ nav #online::before {
     display: none;
   }
 }
+
+/* Kurs dnia: the run's panel and countdown, Piotr's offer and the result with the board. */
+#kurs-hud {
+  position: absolute;
+  left: var(--pad);
+  top: var(--pad);
+  padding: 12px 48px 15px 18px;
+  background: linear-gradient(100deg, #0b0a09e6, #16130fb8 76%, transparent);
+  border-left: 4px solid var(--gold);
+  text-shadow: 1px 2px #000;
+  pointer-events: none;
+}
+#kurs-hud h2 {
+  font:
+    700 32px/1.1 Teko,
+    sans-serif;
+  letter-spacing: 0.1px;
+}
+#kurs-hud .eyebrow {
+  justify-content: space-between;
+  gap: 24px;
+}
+#kurs-hud-time {
+  font:
+    700 38px/1 Teko,
+    sans-serif;
+  color: var(--paper);
+  letter-spacing: 0.5px;
+  min-width: 4.4em;
+  text-align: right;
+}
+#kurs-hud-keys {
+  display: flex;
+  gap: 10px;
+  margin-top: 8px;
+}
+#kurs-hud-keys button {
+  padding: 6px 12px 3px;
+  border: 2px solid var(--gold);
+  background: #0a0a08d9;
+  font:
+    700 20px/1 Teko,
+    sans-serif;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+#kurs-count {
+  position: absolute;
+  left: 50%;
+  top: 30%;
+  transform: translate(-50%, -50%);
+  font:
+    400 clamp(110px, 22vw, 240px)/1 'Pirata One',
+    serif;
+  color: var(--gold);
+  paint-order: stroke fill;
+  -webkit-text-stroke: 0.06em #0c0b09;
+  text-shadow: 0.04em 0.06em 0 #0b0907;
+}
+@media (max-width: 1180px) {
+  #kurs-hud {
+    scale: 0.86;
+    transform-origin: top left;
+  }
+}
+@media (max-width: 700px) {
+  #kurs-hud {
+    scale: 0.65;
+  }
+  #kurs-count {
+    top: 34%;
+  }
+}
+
+#overlay #piotr,
+#overlay #kurs-result {
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+#piotr .eyebrow,
+#kurs-result .eyebrow {
+  justify-content: space-between;
+}
+#piotr-route,
+#kurs-car {
+  font:
+    700 28px/1 Teko,
+    sans-serif;
+  color: var(--paper);
+  letter-spacing: 0.5px;
+  text-align: right;
+}
+#piotr-line {
+  margin: 0 0 6px;
+  font-style: italic;
+  color: #d9cfb6;
+}
+#piotr ul,
+#kurs-result ul,
+#kurs-result ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+#piotr-facts li,
+#kurs-lines li {
+  padding: 3px 0;
+  font-size: 16px;
+  color: var(--paper);
+}
+#piotr-msg,
+#kurs-name-msg {
+  min-height: 1.4em;
+  margin-top: 6px;
+  font-size: 15px;
+  color: #e8b36a;
+}
+#kurs-result h3 {
+  margin: 14px 0 4px;
+  font:
+    700 18px/1 Teko,
+    sans-serif;
+  letter-spacing: 1.65px;
+  text-transform: uppercase;
+  color: var(--gold);
+}
+#kurs-time {
+  font:
+    400 clamp(52px, 9vw, 78px)/1 'Pirata One',
+    serif;
+  color: var(--gold);
+  margin: -6px 0 6px;
+}
+#kurs-quote {
+  margin: 4px 0 6px;
+  font-style: italic;
+  color: #d9cfb6;
+}
+#kurs-board li {
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 6px;
+  border-top: 1px solid #3a3225;
+  font-size: 17px;
+}
+#kurs-mine li {
+  display: grid;
+  grid-template-columns: 2.2em minmax(0, 1fr) auto auto;
+  gap: 10px;
+  align-items: baseline;
+  padding: 5px 6px;
+  border-top: 2px solid var(--gold);
+  font-size: 17px;
+}
+#kurs-board li .rank,
+#kurs-mine li .rank {
+  color: var(--gold);
+  font:
+    700 20px/1 Teko,
+    sans-serif;
+}
+#kurs-board li .name,
+#kurs-mine li .name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+#kurs-board li .car,
+#kurs-mine li .car {
+  font-size: 14px;
+  color: #d9cfb6;
+}
+#kurs-board li .time,
+#kurs-mine li .time {
+  font:
+    700 20px/1 Teko,
+    sans-serif;
+  letter-spacing: 0.4px;
+}
+#kurs-board li.own,
+#kurs-mine li.own {
+  background: #efb55226;
+}
+#kurs-entries,
+#kurs-yesterday {
+  margin-top: 8px;
+  font-size: 15px;
+  color: #d9cfb6;
+}
+#kurs-yesterday {
+  color: var(--paper);
+}
+#kurs-name-form {
+  margin-top: 10px;
+}
+#kurs-name-form label {
+  display: block;
+  font-size: 15px;
+  color: #d9cfb6;
+}
+#kurs-name-form .row {
+  display: flex;
+  gap: 10px;
+  margin-top: 6px;
+}
+#kurs-name-form input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  font:
+    700 20px/1.2 Barlow,
+    sans-serif;
+  color: var(--paper);
+  background: #0a0a08;
+  border: 2px solid var(--gold);
+  user-select: text;
+}
+#piotr-actions,
+#kurs-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 14px;
+}
+#piotr-actions button,
+#kurs-actions button,
+#kurs-name-form button {
+  min-height: 44px;
+  padding: 8px 14px 4px;
+  border: 2px solid var(--gold);
+  font:
+    700 22px/1 Teko,
+    sans-serif;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+}
+#piotr-actions button.primary,
+#kurs-actions button.primary,
+#kurs-name-form button.primary {
+  background: var(--gold);
+  color: #12110e;
+}
+#piotr-actions button.primary:hover,
+#kurs-actions button.primary:hover,
+#kurs-name-form button.primary:hover {
+  background: var(--paper);
+  border-color: var(--paper);
+}
+@media (max-width: 700px) {
+  #overlay #piotr,
+  #overlay #kurs-result {
+    padding: 18px 18px 16px;
+  }
+  #piotr h2,
+  #kurs-result h2 {
+    font-size: 36px;
+    margin: 2px 0 6px;
+  }
+  #kurs-board li,
+  #kurs-mine li {
+    font-size: 15px;
+    gap: 8px;
+  }
+}

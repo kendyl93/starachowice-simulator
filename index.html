@@ -38,6 +38,15 @@
         <b id="taxi-dist"></b>
       </div>
       <div id="taxi-result" role="status" hidden></div>
+      <section id="kurs-hud" class="glass" hidden>
+        <div class="eyebrow"><span id="kurs-hud-route"></span><b id="kurs-hud-time">0:00,0</b></div>
+        <h2 id="kurs-hud-state"></h2>
+        <div id="kurs-hud-keys">
+          <button id="kurs-restart" type="button" tabindex="-1">Od nowa</button>
+          <button id="kurs-quit" type="button" tabindex="-1">Zakończ</button>
+        </div>
+      </section>
+      <div id="kurs-count" role="status" hidden></div>
       <div id="pocket" role="group" aria-label="Kieszeń" hidden></div>
       <div id="stats">
         <svg viewBox="0 0 84 74" aria-label="Pieszo" id="mode">
@@ -205,6 +214,42 @@
         <ul id="kamil-items"></ul>
         <div id="kamil-msg" role="status"></div>
         <div id="kamil-actions"><button id="kamil-close" type="button">Zamknij</button></div>
+      </section>
+      <section id="piotr" class="glass" role="dialog" aria-modal="true" aria-labelledby="piotr-title" hidden>
+        <div class="eyebrow"><span>Piotr • Lelewela</span><b id="piotr-route"></b></div>
+        <h2 id="piotr-title">Kurs dnia</h2>
+        <p id="piotr-line"></p>
+        <ul id="piotr-facts"></ul>
+        <div id="piotr-msg" role="status"></div>
+        <div id="piotr-actions">
+          <button id="piotr-go" type="button" class="primary">Jedź trasę</button>
+          <button id="piotr-board" type="button">Tablica</button>
+          <button id="piotr-close" type="button">Zamknij</button>
+        </div>
+      </section>
+      <section id="kurs-result" class="glass" role="dialog" aria-modal="true" aria-labelledby="kurs-title" hidden>
+        <div class="eyebrow"><span id="kurs-where"></span><b id="kurs-car"></b></div>
+        <h2 id="kurs-title"></h2>
+        <div id="kurs-time"></div>
+        <p id="kurs-quote" hidden></p>
+        <ul id="kurs-lines"></ul>
+        <form id="kurs-name-form" hidden novalidate>
+          <label for="kurs-name">Jak się podpisać na tablicy?</label>
+          <div class="row">
+            <input id="kurs-name" maxlength="16" autocomplete="nickname" spellcheck="false" />
+            <button type="submit" class="primary">Zapisz i wyślij</button>
+          </div>
+          <div id="kurs-name-msg" role="status"></div>
+        </form>
+        <h3>Dzisiaj</h3>
+        <ol id="kurs-board"></ol>
+        <ol id="kurs-mine" hidden></ol>
+        <div id="kurs-entries"></div>
+        <div id="kurs-yesterday" hidden></div>
+        <div id="kurs-actions">
+          <button id="kurs-again" type="button" class="primary">Jeszcze raz</button>
+          <button id="kurs-close" type="button">Zamknij</button>
+        </div>
       </section>
       <section id="dialog" class="glass" role="dialog" aria-modal="true" aria-labelledby="title">
         <div id="tag" class="eyebrow">Starachowice</div>

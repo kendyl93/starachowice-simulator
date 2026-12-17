@@ -61,16 +61,27 @@ export type ResultInput = {
   outcome?: Outcome
   board?: Board // read after the send, with the player's own row
   online: boolean // false in a build that never talks to the live board
+  tuned?: boolean // ?tune changes the driving numbers, so the run is never sent
 }
 export type ResultView = { time: string; car: string; headline: string; lines: string[] }
 
-export function resultView({ ms, car, best, improved, outcome, board, online }: ResultInput): ResultView {
+export function resultView({
+  ms,
+  car,
+  best,
+  improved,
+  outcome,
+  board,
+  online,
+  tuned,
+}: ResultInput): ResultView {
   const lines: string[] = []
   const rank = outcome?.kind === 'ok' ? outcome.rank : board?.me?.rank,
     entries = outcome?.kind === 'ok' ? outcome.entries : board?.entries
   if (rank) lines.push(`Miejsce ${rank}${entries ? ` z ${entries}` : ''} dzisiaj`)
   if (!improved) lines.push(`Nie lepiej niż twój rekord dnia: ${formatTime(best)}`)
-  if (!online) lines.push('Tablica jest niedostępna w tej wersji gry.')
+  if (tuned) lines.push('Tryb ?tune zmienia jazdę: ten wynik nie idzie na tablicę.')
+  else if (!online) lines.push('Tablica jest niedostępna w tej wersji gry.')
   else if (outcome?.kind === 'queued')
     lines.push('Tablica jest nieosiągalna. Wynik wyślę przy następnym wejściu do gry.')
   else if (outcome?.kind === 'wait') lines.push(`Za dużo prób naraz. Wynik wyślę za ${outcome.seconds} s.`)

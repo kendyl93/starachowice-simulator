@@ -109,6 +109,11 @@ describe('the result screen', () => {
       'nie przyjął',
     )
   })
+  it('does not send a run driven with the tuning panel', () => {
+    expect(resultView({ ...base, tuned: true }).lines).toEqual([
+      'Tryb ?tune zmienia jazdę: ten wynik nie idzie na tablicę.',
+    ])
+  })
   it('works with no board at all', () => {
     expect(resultView({ ...base, online: false }).lines).toEqual([
       'Tablica jest niedostępna w tej wersji gry.',
