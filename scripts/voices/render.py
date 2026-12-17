@@ -35,7 +35,7 @@ WET = {8}
 # Whole lines too short for the model to say cleanly on their own.
 WHOLE = {'Ej!': 'Eeej!'}
 # Spoken the way a local would say it; the clip still keys on the written line.
-SAY = {'TST': 'te es te', 'MAN': 'Man', 'GPS': 'gie pe es', 'Heroes': 'Hirołs', 'Jebus Cross': 'Dżebus Kros', 'Galaktyka 2': 'Galaktyka dwa', 'combo': 'kombo', 'HotA': 'Hota'}
+SAY = {'TST': 'te es te', 'MAN': 'Man', 'GPS': 'gie pe es', 'Heroes': 'Hirołs', 'Jebus Cross': 'Dżebus Kros', 'Galaktyka 2': 'Galaktyka dwa', 'combo': 'kombo', 'HotA': 'Hota', 'iiidź': 'ii, idź'}
 
 
 def fnv(text):
