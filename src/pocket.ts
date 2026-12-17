@@ -37,7 +37,8 @@ export function pocketHud(notify: (message: string) => void, blocked: () => bool
 
   function update(taxiOn: boolean) {
     inCab = taxiOn
-    box.hidden = status.hidden = !taxiOn
+    box.hidden = !taxiOn || !save.pocket.length
+    status.hidden = !taxiOn
     const key = `${taxiOn}|${save.pocket}|${save.kawa}|${save.bun}`
     if (!taxiOn || key === drawn) return
     drawn = key
