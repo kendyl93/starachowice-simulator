@@ -469,7 +469,8 @@ export function kursMode(scene: T.Scene, io: KursIO) {
   }
   function hideRun() {
     dropGhost()
-    zones.visible = mark.hidden = true
+    zones.visible = false
+    mark.hidden = true
     el('kurs-count').hidden = el('kurs-hud').hidden = el('taxi-nav').hidden = true
   }
   function stop() {
