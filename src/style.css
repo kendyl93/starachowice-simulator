@@ -1794,5 +1794,12 @@ nav #online::before {
     margin-bottom: -18px;
     padding: 10px 0 18px;
     background: linear-gradient(transparent, #0d0c0a 14px);
+    gap: 8px;
+  }
+  #piotr-actions button,
+  #kurs-actions button {
+    min-height: 40px;
+    padding: 6px 10px 3px;
+    font-size: 19px;
   }
 }

@@ -264,6 +264,7 @@ function init() {
     car: () => save.selected,
     nick: remembered,
   })
+  if (import.meta.env.DEV) Object.assign(window, { __kurs: kurs })
   function dialog(
     tag: string,
     title: string,

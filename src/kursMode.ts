@@ -54,7 +54,7 @@ const lines = people.find((p) => p.name === 'Piotr')!
 const START_ZONE = 3.5
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a))
 const tenths = (ms: number) => formatTime(ms).slice(0, -1) // 1:12,4
-const GHOST_TINT = 0x9fd8ff
+const GHOST_TINT = 0xcdeaff
 // The phone's own share sheet when there is one on a touch screen; otherwise the link is copied.
 const nativeShare = () => matchMedia('(pointer: coarse)').matches && typeof navigator.share === 'function'
 

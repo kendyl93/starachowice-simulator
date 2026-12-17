@@ -229,7 +229,7 @@ export function remoteCar(
 }
 // A see-through copy of every material in `g` (the trim material is shared with solid cars, so it is
 // cloned, never changed), and no shadow: a ghost is a mark on the road, not a car.
-function fade(g: T.Object3D, opacity = 0.42) {
+function fade(g: T.Object3D, opacity = 0.5) {
   const copies = new Map<T.Material, T.Material>()
   g.traverse((o) => {
     if (!(o instanceof T.Mesh)) return
@@ -240,6 +240,7 @@ function fade(g: T.Object3D, opacity = 0.42) {
       m.transparent = true
       m.opacity = opacity
       m.depthWrite = false
+      if (m instanceof T.MeshStandardMaterial) m.emissive.setHex(0x3d7fb8)
       copies.set(o.material, m)
     }
     o.material = m
