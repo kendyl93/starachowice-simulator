@@ -2,6 +2,7 @@ import * as T from 'three'
 import { Water } from 'three/addons/objects/Water.js'
 import { rand, pick } from './art'
 import { inside, land, map, nearPath, solid, block, type Point } from './geo'
+import { nearBlock } from './wysockiego'
 
 export const sunlight = new T.Vector3(-0.38, 0.58, 0.89).normalize()
 export function texture(size: number, draw: (ctx: CanvasRenderingContext2D) => void) {
@@ -260,6 +261,8 @@ export function woods(g: T.Group) {
     )
       return
     if (map.parking.some((a) => inside(p, a)) || map.sports.some((s) => inside(p, s.p))) return
+    // Keep the crown (about 0.42 of the height either side of the trunk) off the remodelled walls.
+    if (nearBlock(p, h * 0.42)) return
     forest.push([p, h, fir])
     block(p, 0.28)
   }
