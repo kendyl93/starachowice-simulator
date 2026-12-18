@@ -3,6 +3,7 @@ import { beam, box, cream, dark, group, mesh, oval, rod, sign, surface } from '.
 import { parkCar, TAXI, taxiSpot } from './car'
 import { lelewelaStreet, localBuilding } from './lelewela'
 import { miodowaBuilding, miodowaStreet } from './miodowa'
+import { wysockiegoBuilding } from './wysockiego'
 import { models, paintColors } from './carModels'
 import { save } from './save'
 import { taxis } from './taxis'
@@ -340,6 +341,7 @@ function services(g: T.Group, b: Building) {
 export function estateBuilding(g: T.Group, b: Building) {
   if (localBuilding(g, b)) return true
   if (miodowaBuilding(g, b)) return true
+  if (wysockiegoBuilding(g, b)) return true
   if (b.id === 233566339) wamed(g, b)
   else if (b.id === 268627715) wanacja(g, b)
   else if (b.kind === 'apartments') flats(g, b)
