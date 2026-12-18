@@ -38,6 +38,8 @@ type Run = {
   garages?: { face: Face; at: number[] }[]
   blank?: { face: Face; tone: number; wedge?: number }[]
   gaps?: { face: Face; from: number; to: number }[]
+  towers?: { face: Face; at: number[]; tone: number; door?: boolean }[]
+  ledge?: Face[]
 }
 type Turn = { at: Point; yaw: number }
 type Block = { id: number; number: string; runs: Run[]; site?: (g: T.Group, y: number) => void; turn?: Turn }
@@ -70,7 +72,17 @@ const buff = 0xdbd0b2,
   umber = 0x4b3832,
   redTile = 0xa4523f,
   podium = 0x66493d,
-  timber = 0x86593f
+  timber = 0x86593f,
+  apricot = 0xf8bc72,
+  yolk = 0xf8f0a8,
+  lemon = 0xf2f6c0,
+  butter = 0xf8f0c0,
+  umberTan = 0xcf9060,
+  brickRed = 0xc0644a,
+  brickBrown = 0x9a7566,
+  awning = 0x5b3a2c,
+  curb = 0xe2a88c,
+  railCream = 0xe9e2b6
 const glass = [0x6a7f91, 0x8493a0, 0x93a0a8, 0x586b7b, 0x75858f]
 
 const floors = 4,
@@ -483,6 +495,283 @@ export const wysockiego: Block[] = [
       thuja(g, [1206.3, -1131])
     },
   },
+  {
+    id: 234050686,
+    number: '2',
+    runs: [
+      {
+        x0: 972.4,
+        x1: 978.3,
+        z0: -1371.8,
+        z1: -1369.1,
+        fronts: [],
+        tones: [yolk],
+        floors: 5,
+        baseTone: brickRed,
+        roof: 'flat',
+        roofTone: umber,
+        endTone: yolk,
+      },
+      {
+        x0: 967.2,
+        x1: 978.3,
+        z0: -1369.1,
+        z1: -1353.5,
+        fronts: [],
+        tones: [yolk],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: yolk,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        towers: [{ face: 'e', at: [7.8], tone: apricot }],
+        garages: [{ face: 'e', at: [2.6, 13] }],
+      },
+      {
+        x0: 973.6,
+        x1: 984,
+        z0: -1353.5,
+        z1: -1327.3,
+        fronts: [],
+        tones: [yolk],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: yolk,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        towers: [{ face: 'e', at: [6.1, 19.9], tone: apricot }],
+        garages: [{ face: 'e', at: [2.2, 9.9, 16.2, 23.6] }],
+      },
+    ],
+    site(g) {
+      birch(g, [989.5, -1341.5])
+    },
+  },
+  {
+    id: 234050687,
+    number: '4',
+    turn: { at: [1004, -1294.5], yaw: 0.7924 },
+    runs: [
+      {
+        x0: 3.8,
+        x1: 15,
+        z0: -29.9,
+        z1: -16.7,
+        fronts: [],
+        tones: [apricot],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: apricot,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        garages: [{ face: 'e', at: [3.5, 9.5] }],
+      },
+      {
+        x0: -1.9,
+        x1: 9.4,
+        z0: -16.7,
+        z1: 2,
+        fronts: [],
+        tones: [yolk],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: apricot,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        towers: [{ face: 'e', at: [9.4], tone: lemon }],
+        garages: [{ face: 'e', at: [5.4, 13.3] }],
+      },
+      {
+        x0: 4.6,
+        x1: 15,
+        z0: 2,
+        z1: 17.7,
+        fronts: [],
+        tones: [apricot],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: apricot,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        garages: [{ face: 'e', at: [3.5, 12] }],
+      },
+      {
+        x0: 9,
+        x1: 14.9,
+        z0: 17.7,
+        z1: 20.2,
+        fronts: [],
+        tones: [apricot],
+        floors: 5,
+        baseTone: brickRed,
+        roof: 'flat',
+        roofTone: umber,
+        endTone: apricot,
+      },
+    ],
+    site(g) {
+      thuja(g, [1005.2, -1313])
+    },
+  },
+  {
+    id: 234050683,
+    number: '6',
+    turn: { at: [1040, -1240], yaw: 0.7924 },
+    runs: [
+      {
+        x0: 22.6,
+        x1: 28.4,
+        z0: -40.2,
+        z1: -37.8,
+        fronts: [],
+        tones: [apricot],
+        floors: 5,
+        baseTone: brickRed,
+        roof: 'flat',
+        roofTone: umber,
+        endTone: apricot,
+      },
+      {
+        x0: 16.9,
+        x1: 28.3,
+        z0: -37.8,
+        z1: -22,
+        fronts: [],
+        tones: [apricot],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: apricot,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        garages: [{ face: 'e', at: [3, 12.6] }],
+      },
+      {
+        x0: 16.8,
+        x1: 22.9,
+        z0: -22,
+        z1: -19.2,
+        fronts: [],
+        tones: [lemon],
+        floors: 5,
+        baseTone: brickRed,
+        roof: 'flat',
+        roofTone: umber,
+        endTone: lemon,
+      },
+      {
+        x0: 11.5,
+        x1: 22.9,
+        z0: -19.2,
+        z1: -3.4,
+        fronts: [],
+        tones: [lemon],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: apricot,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        towers: [{ face: 'e', at: [12], tone: yolk }],
+        garages: [{ face: 'e', at: [4, 8] }],
+      },
+      {
+        x0: 6,
+        x1: 17.5,
+        z0: -3.4,
+        z1: 9.7,
+        fronts: [],
+        tones: [apricot],
+        floors: 5,
+        baseTone: brickRed,
+        roofTone: umber,
+        endTone: apricot,
+        win: [1.3, 1.15],
+        ledge: ['e'],
+        garages: [{ face: 'e', at: [3.2, 9.8] }],
+      },
+    ],
+    site(g) {
+      spruce(g, [1057.3, -1269.2])
+    },
+  },
+  {
+    id: 237824842,
+    number: '8',
+    runs: [
+      {
+        x0: 1054.7,
+        x1: 1061,
+        z0: -1238.4,
+        z1: -1235.1,
+        fronts: [],
+        tones: [butter],
+        floors: 7,
+        base: 0.9,
+        baseTone: brickBrown,
+        roof: 'flat',
+        endTone: butter,
+      },
+      {
+        x0: 1054.7,
+        x1: 1068.1,
+        z0: -1235.1,
+        z1: -1211,
+        fronts: [],
+        tones: [butter],
+        floors: 7,
+        base: 0.9,
+        baseTone: brickBrown,
+        roof: 'flat',
+        endTone: butter,
+        win: [1.4, 1.2],
+        towers: [{ face: 'e', at: [2.4], tone: umberTan, door: false }],
+        stacks: [
+          { face: 'e', at: 8 },
+          { face: 'e', at: 13.5 },
+          { face: 'e', at: 19 },
+        ],
+      },
+      {
+        x0: 1054.9,
+        x1: 1075.3,
+        z0: -1211,
+        z1: -1200.1,
+        fronts: [],
+        tones: [butter],
+        floors: 7,
+        base: 0.9,
+        baseTone: brickBrown,
+        roof: 'flat',
+        endTone: butter,
+        win: [1.4, 1.2],
+        stacks: [
+          { face: 'e', at: 2.8 },
+          { face: 'e', at: 8 },
+        ],
+      },
+      {
+        x0: 1052.8,
+        x1: 1077.4,
+        z0: -1200.1,
+        z1: -1194.2,
+        fronts: [],
+        tones: [butter],
+        floors: 7,
+        base: 0.9,
+        baseTone: brickBrown,
+        roof: 'flat',
+        endTone: butter,
+        win: [1.4, 1.2],
+        stacks: [{ face: 'e', at: 3 }],
+      },
+    ],
+  },
 ]
 
 function window(g: T.Object3D, x: number, y: number, w: number, h: number, i: number, z = 0) {
@@ -653,6 +942,57 @@ function door(g: T.Group, run: Run, d: NonNullable<Run['doors']>[number], y: num
   if (!d.open) block(turn ? offset(turn.at, turn.yaw, at[0], -at[1]) : at, 2.6, 2.8, yaw + (turn?.yaw ?? 0))
 }
 
+function tower(f: T.Group, run: Run, tone: number, x: number, door: boolean, seed: number) {
+  const base = run.base ?? plinthH,
+    n = run.floors ?? floors,
+    top = base + n * floorH
+  box(f, tone, x, (base + top) / 2 + 0.2, 0.14, 3.6, top - base + 0.4, 0.28)
+  box(f, fascia, x, top + 0.5, 0.3, 3.9, 0.3, 0.7)
+  for (let k = door ? 1 : 0; k < n; k++) window(f, x, base + 1.55 + k * floorH, 1.4, 0.95, seed + k, 0.28)
+  if (!door) return
+  const h = 1.32
+  box(f, white, x, h + 1.4, 0.34, 2.6, 2.8, 0.12)
+  box(f, 0x3d2a23, x - 0.45, h + 1.05, 0.42, 1.0, 2.1, 0.06)
+  box(f, 0x7d8a8e, x + 0.72, h + 1.6, 0.42, 0.85, 1.0, 0.05)
+  box(f, awning, x, h + 2.95, 0.9, 3.2, 0.14, 1.3).rotation.x = -0.14
+  box(f, white, x, h + 2.78, 0.85, 3, 0.1, 1.1)
+  box(f, stone, x, h / 2, 1.0, 2.6, h, 1.4)
+  for (let k = 0; k < 6; k++) {
+    const hh = (6 - k) * 0.2
+    box(f, k % 2 ? 0xb6b2a8 : stone, x, hh / 2, 1.85 + k * 0.3, 2.3, hh, 0.3)
+  }
+  for (const s of [-1, 1]) {
+    const rx = x + s * 1.2
+    beam(f, railCream, [rx, h + 0.95, 1.6], [rx, 1, 3.7], 0.03)
+    beam(f, railCream, [rx, h + 0.45, 1.6], [rx, 0.5, 3.7], 0.02)
+    box(f, curb, x + s * 1.55, 0.45, 2.7, 0.32, 0.9, 5.4)
+  }
+}
+
+function birch(g: T.Group, p: Point) {
+  const tree = group(g, p, 0, land(p))
+  rod(tree, 0xd9d4c6, 0, 1.5, 0, 0.1, 3)
+  oval(tree, 0x6f8f3e, 0, 4.4, 0, 1.4, 1.5, 1.4)
+  for (let i = 0; i < 6; i++) {
+    const a = (i / 6) * Math.PI * 2
+    oval(tree, i % 2 ? 0x7da046 : 0x6a8a3a, Math.cos(a) * 1.3, 3, Math.sin(a) * 1.3, 0.35, 1.3, 0.35)
+  }
+  block(p, 0.4)
+}
+
+function spruce(g: T.Group, p: Point) {
+  const tree = group(g, p, 0, land(p))
+  rod(tree, 0x4f3f33, 0, 0.8, 0, 0.14, 1.6)
+  for (const [y, r] of [
+    [2.2, 1.3],
+    [3.6, 1],
+    [4.9, 0.7],
+    [6, 0.4],
+  ])
+    oval(tree, 0x2c5846, 0, y, 0, r, 1.1, r)
+  block(p, 0.5)
+}
+
 function blank(g: T.Group, run: Run, b: NonNullable<Run['blank']>[number], y: number) {
   const { f, d } = frameOf(g, run, b.face, y)
   const n = run.floors ?? floors,
@@ -735,6 +1075,9 @@ function dress(g: T.Group, b: Block) {
       gaps: [
         ...(run.stacks ?? []).filter((s) => s.face === face).map((s) => [s.at - 0.4, s.at + 0.4]),
         ...(run.gaps ?? []).filter((s) => s.face === face).map((s) => [s.from, s.to]),
+        ...(run.towers ?? [])
+          .filter((s) => s.face === face)
+          .flatMap((s) => s.at.map((a) => [a - 1.9, a + 1.9])),
       ] as [number, number][],
       steps: (run.doors ?? []).filter((s) => s.face === face).map((s) => [s.at - 0.6, s.at + 0.6]) as [
         number,
@@ -800,6 +1143,18 @@ function dress(g: T.Group, b: Block) {
       for (const x of at) garage(f, x)
     })
     run.doors?.forEach((d) => door(root, run, d, y, b.turn))
+    run.ledge?.forEach((face) => {
+      const { f, d } = frameOf(root, run, face, y)
+      box(f, fascia, d / 2, base + (n - 1) * floorH + 0.1, 0.3, d, 0.7, 0.6)
+    })
+    run.towers?.forEach((t, ti) => {
+      const { f } = frameOf(root, run, t.face, y)
+      t.at.forEach((x, i) => tower(f, run, t.tone, x, t.door !== false, seed + ti + i))
+      if (ti === 0)
+        run.garages
+          ?.filter((s) => s.face === t.face)
+          .forEach((s) => s.at.forEach((x) => box(f, redPaver, x, 0.03, 2.2, 3, 0.06, 4.4)))
+    })
     // Lawn with brick tracks to each garage and a paved path from the steps to the footway.
     if (run.fronts.includes('e') && run.lawn !== false && x1 < footway) {
       const len = footway - x1
