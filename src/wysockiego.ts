@@ -1308,6 +1308,24 @@ function substation(g: T.Group, b: Building) {
   box(door, 0x5a3426, 0, 1.1, 0.1, 1.3, 2.2, 0.7)
 }
 
+// True when `p` is within `r` metres of a remodelled block's walls. The generic trees in
+// environment.ts test this with their crown radius, since the remodelled walls stand a few metres
+// off the OSM footprints that `solid()` knows about.
+export function nearBlock(p: Point, r: number) {
+  return wysockiego.some(({ runs, turn }) => {
+    let [x, z] = p
+    if (turn) {
+      const dx = x - turn.at[0],
+        dz = z - turn.at[1],
+        c = Math.cos(turn.yaw),
+        s = Math.sin(turn.yaw)
+      x = c * dx - s * dz
+      z = s * dx + c * dz
+    }
+    return runs.some((q) => x > q.x0 - r && x < q.x1 + r && z > q.z0 - r && z < q.z1 + r)
+  })
+}
+
 export function wysockiegoBuilding(g: T.Group, b: Building) {
   const spec = wysockiego.find((x) => x.id === b.id)
   if (spec) dress(g, spec)
