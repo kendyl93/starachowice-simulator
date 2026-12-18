@@ -88,8 +88,7 @@ const glass = [0x6a7f91, 0x8493a0, 0x93a0a8, 0x586b7b, 0x75858f]
 const floors = 4,
   floorH = 2.65,
   plinthH = 2.5,
-  proud = 0.12,
-  eaves = plinthH + floors * floorH
+  proud = 0.12
 // Inner edge of the OSM footway that runs along the west side of the street.
 const footway = 1164.4
 
@@ -108,8 +107,18 @@ export const wysockiego: Block[] = [
         tones: [ivory],
         ridge: 'z',
         lawn: false,
+        floors: 7,
       },
-      { x0: 1120.7, x1: 1139.4, z0: -983.8, z1: -970.5, fronts: ['e'], tones: [buff], lawn: false },
+      {
+        x0: 1120.7,
+        x1: 1139.4,
+        z0: -983.8,
+        z1: -970.5,
+        fronts: ['e'],
+        tones: [buff],
+        lawn: false,
+        floors: 7,
+      },
     ],
     site(g, y) {
       // Private parking in front of number 1, with the big tree and the willow beside it.
@@ -817,10 +826,18 @@ function garage(f: T.Object3D, x: number) {
 }
 
 // Stairwell: lighter tower strip with slit windows, a raised door and a steel-railed flight of steps.
-function stairwell(f: T.Group, cx: number, i: number, wx: (x: number, z: number) => Point, yaw: number) {
-  const top = 1.32
-  box(f, ivory, cx, plinthH + (eaves - plinthH) / 2, 0.08, 2.7, eaves - plinthH, 0.16)
-  for (let k = 0; k < floors; k++) window(f, cx, plinthH + 1.7 + k * floorH, 0.85, 0.95, i + k, 0.16)
+function stairwell(
+  f: T.Group,
+  cx: number,
+  i: number,
+  wx: (x: number, z: number) => Point,
+  yaw: number,
+  levels = floors,
+) {
+  const top = 1.32,
+    roofline = plinthH + levels * floorH
+  box(f, ivory, cx, plinthH + (roofline - plinthH) / 2, 0.08, 2.7, roofline - plinthH, 0.16)
+  for (let k = 0; k < levels; k++) window(f, cx, plinthH + 1.7 + k * floorH, 0.85, 0.95, i + k, 0.16)
   box(f, ivory, cx, 2.3, 0.14, 2.6, 2.6, 0.12)
   box(f, stone, cx, top / 2, 0.75, 2.5, top, 1.3)
   box(f, 0x4a2c25, cx, top + 1.05, 0.26, 1.15, 2.1, 0.08)
@@ -863,14 +880,16 @@ function front(g: T.Group, run: Run, face: Face, y: number, n: number, seed: num
   const wx = (x: number, z: number) => offset(origin, yaw, x, -z)
   const W = d / n,
     half = W / 2,
-    off = half - 2.0
-  for (let i = 0; i <= n; i++) rod(f, rail, i * W, eaves / 2, 0.22, 0.04, eaves)
+    off = half - 2.0,
+    levels = run.floors ?? floors,
+    roofline = plinthH + levels * floorH
+  for (let i = 0; i <= n; i++) rod(f, rail, i * W, roofline / 2, 0.22, 0.04, roofline)
   for (let i = 0; i < n; i++) {
     const cx = (i + 0.5) * W
-    stairwell(f, cx, seed + i, wx, yaw)
+    stairwell(f, cx, seed + i, wx, yaw, levels)
     for (const s of [-1, 1]) {
       const sx = cx + s * off
-      balconyStack(f, sx, seed + i + s)
+      balconyStack(f, sx, seed + i + s, levels)
       garage(f, sx)
       // Plain windows between the tower and the balcony stack.
       const lo = 2.2,
@@ -878,7 +897,7 @@ function front(g: T.Group, run: Run, face: Face, y: number, n: number, seed: num
       const count = hi >= lo ? Math.floor((hi - lo) / 1.9) + 1 : 0
       for (let j = 0; j < count; j++) {
         const x = cx + s * (count === 1 ? (lo + hi) / 2 : lo + ((hi - lo) * j) / (count - 1))
-        for (let k = 0; k < floors; k++)
+        for (let k = 0; k < levels; k++)
           window(f, x, plinthH + 1.55 + k * floorH, 1.25, 1.3, seed + i + j + k)
       }
     }
